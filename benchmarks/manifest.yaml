@@ -1,0 +1,71 @@
+# Codevow seeded-defect benchmark. Run: codevow benchmark benchmarks/manifest.yaml
+# Each scenario lists every finding the engine SHOULD produce. Anything else counts as unexpected
+# (a false positive); anything missing counts as missed (a false negative).
+# Seeded defects live in benchmarks/sdk/v1 and v2; their scenario codes match the comments there.
+scenarios:
+  - name: s01_string_vs_int
+    config: scenarios/s01_string_vs_int/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "1.0.0", classification: confirmed_regression, signature_contains: TypeError}]
+
+  - name: s02_unexpected_null
+    config: scenarios/s02_unexpected_null/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "1.0.0", classification: confirmed_regression, signature_contains: AttributeError}]
+
+  - name: s03_new_enum_value
+    config: scenarios/s03_new_enum_value/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "1.0.0", classification: confirmed_regression, signature_contains: KeyError}]
+
+  - name: s04_nested_structure
+    config: scenarios/s04_nested_structure/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "1.0.0", classification: confirmed_regression, signature_contains: TypeError}]
+
+  - name: s05_numeric_precision        # silent truncation: no exception, only a different value
+    config: scenarios/s05_numeric_precision/codevow.yaml
+    recommendation: review_required
+    expect: [{sdk_version: "2.0.0", classification: potential_behavioral_difference, observation: amount}]
+
+  - name: s06_changed_default
+    config: scenarios/s06_changed_default/codevow.yaml
+    recommendation: review_required
+    expect: [{sdk_version: "2.0.0", classification: potential_behavioral_difference, observation: currency}]
+
+  - name: s07_install_failure          # must never be reported as a regression
+    config: scenarios/s07_install_failure/codevow.yaml
+    recommendation: insufficient_evidence
+    expect: [{sdk_version: "1.0.0", classification: environment_failure}]
+
+  - name: s08_nondeterministic
+    config: scenarios/s08_nondeterministic/codevow.yaml
+    recommendation: insufficient_evidence
+    expect: [{sdk_version: "2.0.0", classification: flaky, signature_contains: RuntimeError}]
+
+  - name: s09_intentional_change       # same change as s06, declared as expected in policy
+    config: scenarios/s09_intentional_change/codevow.yaml
+    recommendation: safe_under_tested_conditions
+    expect: [{sdk_version: "2.0.0", classification: intentional_change, observation: currency}]
+
+  - name: s10_passing_control
+    config: scenarios/s10_passing_control/codevow.yaml
+    recommendation: safe_under_tested_conditions
+    expect: []
+
+  - name: s11_invalid_input_control    # SDK breaks only on contract-invalid input: no finding
+    config: scenarios/s11_invalid_input_control/codevow.yaml
+    recommendation: safe_under_tested_conditions
+    expect: []
+
+  - name: s12_missing_required
+    config: scenarios/s12_missing_required/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "1.0.0", classification: confirmed_regression, signature_contains: KeyError}]
+
+  - name: s13_preexisting_failure      # bug in both versions on baseline-valid input
+    config: scenarios/s13_preexisting_failure/codevow.yaml
+    recommendation: review_required
+    expect:
+      - {sdk_version: "1.0.0", classification: existing_baseline_failure, signature_contains: IndexError}
+      - {sdk_version: "2.0.0", classification: existing_baseline_failure, signature_contains: IndexError}

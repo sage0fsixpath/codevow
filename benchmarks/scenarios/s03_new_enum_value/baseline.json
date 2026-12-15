@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "active",
+        "paused"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

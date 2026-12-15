@@ -6,8 +6,8 @@ Codevow runs your real SDK versions against schema-valid API responses, finds th
 disagree, shrinks each failure to a small reproducer and writes a regression test for it.
 Verdicts come from observed execution, not from predictions.
 
-> Status: **Phase 1, alpha.** The local engine works end to end for Python SDKs and OpenAPI/JSON
-> Schema response contracts. There is no CLI package, CI integration or web app yet: see
+> Status: **Phase 2, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
+> OpenAPI/JSON Schema response contracts. There is no CI integration or web app yet: see
 > [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/feature-maturity.md](docs/feature-maturity.md).
 
 ## Five-minute example
@@ -18,7 +18,7 @@ into the two example SDK environments.
 ```powershell
 py -3 -m venv .venv
 .venv\Scripts\python -m pip install -e "packages/engine[dev]"
-.venv\Scripts\python -m codevow run examples/payment-api/codevow.yaml
+.venv\Scripts\codevow run examples/payment-api/codevow.yaml
 ```
 
 What happens (`examples/payment-api`):
@@ -42,6 +42,25 @@ What happens (`examples/payment-api`):
 
 Runs are deterministic: the same seed gives the same cases, finding IDs and reductions.
 
+## CLI
+
+| Command | What it does |
+|---|---|
+| `codevow init [DIR]` | Write a starter `codevow.yaml` and adapter template |
+| `codevow doctor [CONFIG]` | Check Python, venv, pip, dependencies, disk, and optionally a config |
+| `codevow validate CONFIG` | Check config and contracts, preview generated cases; executes no SDK code |
+| `codevow run CONFIG [--json] [--quiet] [--out DIR]` | Full run: generate, execute, classify, reduce, report |
+| `codevow replay RUN_DIR [--config CONFIG]` | Re-execute a stored run's cases and reduced responses (e.g. after a fix); reports resolved / persisting / new findings |
+| `codevow report RUN_DIR` | Re-render `report.html` from `results.json` |
+| `codevow export RUN_DIR [-f junit\|markdown\|sarif\|all]` | JUnit XML for CI, Markdown for PR comments, SARIF for code scanning |
+| `codevow benchmark [MANIFEST]` | Run the seeded-defect benchmark ([benchmarks/README.md](benchmarks/README.md)) |
+| `codevow version` | Print the version |
+
+`--json` writes a machine-readable summary to stdout and progress to stderr. Config files are
+strict: unknown keys are rejected so typos do not silently change a run. Error messages, tracebacks
+and install logs are redacted for common secret formats before anything is written
+(`redaction: false` turns this off); response bodies are evidence and are never altered.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -50,6 +69,7 @@ Runs are deterministic: the same seed gives the same cases, finding IDs and redu
 | 1 | Policy violation (confirmed regression and `block_confirmed_regressions: true`) |
 | 2 | Invalid configuration or contract |
 | 3 | Insufficient evidence (environment failure, timeout, flaky result) |
+| 130 | Cancelled (Ctrl-C); workers are stopped, nothing is written |
 
 ## Writing an adapter
 
@@ -89,6 +109,7 @@ Integration tests build real venvs on first run (about a minute), then reuse the
 ```
 packages/engine/      the engine library (import name: codevow)
 examples/payment-api/ contracts, two SDK versions, adapter, config
+benchmarks/           seeded-defect scenarios, benchmark SDK, manifest
 tests/unit, tests/integration
 docs/                 architecture, threat model, ADRs, progress and backlog
 ```

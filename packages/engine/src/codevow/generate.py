@@ -267,3 +267,20 @@ def generate_cases(contracts: dict[str, Contract], seed: int, max_cases: int) ->
     coverage = {label: sorted({t for c in cases if c.origin.startswith(label) for t in c.tags})
                 for label in contracts}
     return GenerationResult(cases, invalid, coverage)
+
+
+def fixed_cases(contracts: dict[str, Contract], bodies: list) -> GenerationResult:
+    """Use a stored case set (replay). Cases are re-validated: a contract may have changed since."""
+    validators = {label: c.validator() for label, c in contracts.items()}
+    seen, cases, invalid = set(), [], 0
+    for body in bodies:
+        key = canonical(body)
+        if key in seen:
+            continue
+        seen.add(key)
+        valid = {label: v.is_valid(body) for label, v in validators.items()}
+        if any(valid.values()):
+            cases.append(Case(case_id(body), body, "replay", [], valid))
+        else:
+            invalid += 1
+    return GenerationResult(cases, invalid, {label: [] for label in contracts})

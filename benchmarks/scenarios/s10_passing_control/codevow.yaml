@@ -1,0 +1,20 @@
+project: bench-s10_passing_control
+contract:
+  baseline: ./baseline.json
+  candidate: ./candidate.json
+adapter: ../../adapter.py
+adapter_config: {scenario: s10}
+sdk:
+  package: codevow-bench-sdk
+  versions:
+    - {version: "1.0.0", source: ../../sdk/v1}
+    - {version: "2.0.0", source: ../../sdk/v2}
+execution:
+  max_cases: 60
+  seed: 7
+  timeout_seconds: 20
+  approved_sources: [local]
+  cache_dir: ../../.codevow/envs
+policy:
+  block_confirmed_regressions: true
+  expected_differences: []

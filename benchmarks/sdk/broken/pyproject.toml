@@ -1,0 +1,3 @@
+# Seeded installation failure (scenario s07): not valid TOML.
+[project
+name = broken

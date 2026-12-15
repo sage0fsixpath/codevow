@@ -109,7 +109,8 @@ def render(results: dict) -> str:
             out.append(f"<tr><th>Expected difference</th><td>{_e(f['exception_reason'])}</td></tr>")
         if f["regression_test"]:
             ver = ", ".join(f"{k}: {'passes' if ok else 'fails'}" for k, ok in f["regression_verification"].items())
-            out.append(f"<tr><th>Regression test</th><td><code>{_e(f['regression_test'])}</code><br>verified: {_e(ver)}</td></tr>")
+            out.append(f"<tr><th>Regression test</th><td><code>{_e(f['regression_test'])}</code><br>verified: {_e(ver)} "
+                       f"({'matches the observed outcomes' if f.get('regression_reproduces') else 'DOES NOT match the observed outcomes'})</td></tr>")
         out.append("</table>")
         rep = r["cases"].get(f["representative"])
         if rep is not None:

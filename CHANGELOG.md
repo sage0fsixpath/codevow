@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Phase 2: `codevow` CLI, replay, JUnit/Markdown/SARIF export, strict config, redaction,
+  seeded-defect benchmark (13 scenarios).
+- Fix: failed environments are no longer used as a passing reference when classifying.
 - Phase 1 engine: contract parsing, seeded case generation, per-version SDK environments, worker
   execution, differential classification, failure minimization, verified regression tests, HTML report.
 - Example: `examples/payment-api`.

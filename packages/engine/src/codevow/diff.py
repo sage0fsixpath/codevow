@@ -34,7 +34,8 @@ class Finding:
     reduction: dict = field(default_factory=dict)
     reduced_outcomes: dict = field(default_factory=dict)
     regression_test: str = ""
-    regression_verification: dict = field(default_factory=dict)
+    regression_verification: dict = field(default_factory=dict)  # version -> test passed
+    regression_reproduces: bool | None = None  # test fails exactly where the reduced case failed
     explanation: str = ""
     exception_reason: str = ""
 
@@ -96,15 +97,14 @@ def classify(op: str, versions: list[str], env_status: dict[str, str], cases: li
                                         cause=kind, representative=rep))
                 continue
             baseline_cases = [c for c in cids if by_id[c].valid_under.get("baseline")]
-            earlier = versions[: versions.index(v)]
+            # Only versions that actually ran are evidence; a version whose environment failed proves nothing.
+            earlier = [e for e in versions[: versions.index(v)] if env_status[e] == "ready"]
             if not baseline_cases:
                 cls, cause = "confirmed_regression", "contract-change"
-            elif not earlier or any(
-                    all(outcomes.get(e, {}).get(c, {}).get("kind") == "error" for c in baseline_cases)
-                    for e in earlier):
-                cls, cause = "existing_baseline_failure", "pre-existing"
-            else:
+            elif any(all(outcomes[e][c]["kind"] == "ok" for c in baseline_cases) for e in earlier):
                 cls, cause = "confirmed_regression", "sdk-change"
+            else:
+                cls, cause = "existing_baseline_failure", "pre-existing"
             f = Finding(finding_id(op, v, sig), cls, v, sig, cids, cause=cause, representative=rep)
             reason = _expected(policy, v, signature=sig)
             if reason:

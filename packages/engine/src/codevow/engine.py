@@ -14,9 +14,10 @@ from .contracts import ContractError, load_contract
 from .diff import Finding, classify, observation_diff, recommend
 from .environments import prepare
 from .execution import Worker, WorkerError
-from .generate import canonical, generate_cases
+from .generate import canonical, fixed_cases, generate_cases
 from .minimize import minimize
 from .regression import run_test, write_test
+from .redact import redact_messages
 from .report import render
 
 EXIT_OK, EXIT_POLICY, EXIT_CONFIG, EXIT_INCONCLUSIVE = 0, 1, 2, 3
@@ -29,6 +30,11 @@ LIMITATIONS = [
     "That is dependency isolation, not a security sandbox.",
     "Reduced responses are the smallest found within the reduction budget, not proven minimal.",
 ]
+
+
+TOP_KEYS = {"project", "contract", "adapter", "adapter_config", "sdk", "execution", "comparison", "policy", "redaction"}
+EXEC_KEYS = {"timeout_seconds", "max_cases", "seed", "repeat_failures", "reduction_budget", "approved_sources",
+             "cache_dir", "python"}
 
 
 class ConfigError(ValueError):
@@ -49,6 +55,9 @@ def load_config(path: str | Path) -> dict:
             raise ConfigError(f"{path}: missing required key {where}{key}")
         return d[key]
 
+    unknown = set(cfg) - TOP_KEYS
+    if unknown:
+        raise ConfigError(f"{path}: unknown top-level key(s) {sorted(unknown)}; allowed: {sorted(TOP_KEYS)}")
     need(cfg, "project", "")
     contract, sdk = need(cfg, "contract", ""), need(cfg, "sdk", "")
     need(contract, "baseline", "contract."), need(contract, "candidate", "contract.")
@@ -63,8 +72,10 @@ def load_config(path: str | Path) -> dict:
     if len({v["version"] for v in versions}) != len(versions):
         raise ConfigError(f"{path}: duplicate SDK versions")
 
-    ex = cfg.setdefault("execution", {}) or {}
+    ex = cfg.get("execution") or {}
     cfg["execution"] = ex
+    if set(ex) - EXEC_KEYS:
+        raise ConfigError(f"{path}: unknown execution key(s) {sorted(set(ex) - EXEC_KEYS)}; allowed: {sorted(EXEC_KEYS)}")
     for key, default, lo, hi in (("timeout_seconds", 30, 1, 3600), ("max_cases", 200, 1, 10_000),
                                  ("seed", 0, -(2**63), 2**63), ("repeat_failures", 3, 1, 20),
                                  ("reduction_budget", 300, 0, 10_000)):
@@ -84,7 +95,10 @@ def _response(status: str, body) -> dict:
     return {"status": int(status), "headers": {"content-type": "application/json"}, "body": body}
 
 
-def run(config_path: str | Path, out_dir: str | Path | None = None, log=print) -> tuple[dict, int]:
+def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
+        replay_of: dict | None = None) -> tuple[dict, int]:
+    """replay_of: a previous results.json. Its cases and reduced responses are re-executed instead of
+    generating new ones, and findings are compared to the previous run (resolved / persisting / new)."""
     cfg = load_config(config_path)
     base = cfg["_dir"]
     ex, comparison, policy = cfg["execution"], cfg["comparison"], cfg["policy"]
@@ -110,7 +124,13 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print) -
     for role, c in contracts.items():
         log(f"  {role}: {c.kind}, {len(c.unsupported)} construct(s) not targeted by generator")
 
-    gen = generate_cases(contracts, ex["seed"], ex["max_cases"])
+    if replay_of is None:
+        gen = generate_cases(contracts, ex["seed"], ex["max_cases"])
+    else:
+        bodies = [c["body"] for c in replay_of["cases"].values()]
+        bodies += [f["reduced"] for f in replay_of["findings"] if f.get("reduced") is not None]
+        gen = fixed_cases(contracts, bodies)
+        log(f"  replaying {len(gen.cases)} stored cases from run {replay_of['run_id']}")
     diff_cases = sum(c.contract_difference for c in gen.cases)
     log(f"  generated {len(gen.cases)} schema-valid cases ({diff_cases} only valid under candidate), "
         f"{gen.invalid_filtered} invalid values discarded")
@@ -188,6 +208,15 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print) -
 
     rec = recommend(findings, policy)
     results = _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outcomes, findings, rec, workers)
+    if replay_of is not None:
+        old, new = {f["id"]: f for f in replay_of["findings"]}, {f.id for f in findings}
+        results["replay"] = {"of": replay_of["run_id"],
+                             "resolved": sorted(set(old) - new), "persisting": sorted(set(old) & new),
+                             "new": sorted(new - set(old))}
+        log(f"  replay vs {replay_of['run_id']}: {len(results['replay']['resolved'])} resolved, "
+            f"{len(results['replay']['persisting'])} persisting, {len(results['replay']['new'])} new")
+    if cfg.get("redaction", True):
+        redact_messages(results)
     (out / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
     (out / "report.html").write_text(render(results), encoding="utf-8")
     results["artifacts"] = {"dir": str(out), "report": str(out / "report.html"), "results": str(out / "results.json")}
@@ -215,6 +244,7 @@ def _regression(f: Finding, out, package, adapter, cfg, run_id, seed, workers, e
     f.regression_test = str(path)
     pythons = {e.sdk_version: e.python for e in envs if e.sdk_version in workers}
     f.regression_verification = {v: run_test(py, path) for v, py in pythons.items()}
+    f.regression_reproduces = f.regression_verification == {v: v in passing for v in pythons}
 
 
 def _explain(f: Finding, package, outcomes, by_id) -> str:
@@ -262,7 +292,7 @@ def _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outc
     reproduce += [f"{next(e.python for e in envs if e.sdk_version == v)} -I {f.regression_test}   # {f.id} on {v}"
                   for f in findings if f.regression_test for v in f.regression_verification]
     return {
-        "codevow_version": __version__, "project": cfg["project"], "run_id": run_id,
+        "codevow_version": __version__, "project": cfg["project"], "run_id": run_id, "config": cfg_path,
         "started_at": started.isoformat(timespec="seconds"), "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "seed": cfg["execution"]["seed"], "operation": op_label, "package": package,
         "recommendation": rec,

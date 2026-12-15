@@ -18,7 +18,7 @@ dependencies = [
 dev = ["pytest==9.2.0"]
 
 [project.scripts]
-codevow = "codevow.__main__:main"
+codevow = "codevow.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

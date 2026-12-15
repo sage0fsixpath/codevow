@@ -11,8 +11,10 @@
 | Failure minimization | Alpha |
 | Regression test generation (pytest) | Alpha |
 | HTML / JSON report | Alpha |
-| `python -m codevow run` | Experimental (replaced by Typer CLI in Phase 2) |
-| Typer CLI, replay, exports | Planned |
+| CLI (`init`, `doctor`, `validate`, `run`, `replay`, `report`, `export`) | Alpha |
+| Exports: JUnit XML, Markdown, SARIF | Alpha |
+| Secret redaction in diagnostics | Alpha |
+| Seeded-defect benchmark | Alpha |
 | Robustness (invalid input) testing | Planned |
 | GitHub Actions integration, release policies | Planned |
 | Web app, auth, organizations, runners | Planned |

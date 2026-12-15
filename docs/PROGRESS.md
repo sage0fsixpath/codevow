@@ -24,21 +24,42 @@ Done:
 Measured (one laptop, not a benchmark): first run ~61 s (two venv installs), cached run ~4 s for
 200 cases × 2 versions incl. repeats, reduction and regression verification.
 
+## Milestone: Phase 2, developer tooling (2026-12-15)
+
+Done:
+- Typer CLI (`init`, `doctor`, `validate`, `run`, `replay`, `report`, `export`, `benchmark`, `version`),
+  stable exit codes incl. 130 on Ctrl-C, `--json` output.
+- Strict config: unknown top-level and `execution` keys rejected; `execution.cache_dir` for shared
+  or CI-cached environments.
+- Replay: re-executes stored cases plus reduced responses, re-validated against current contracts;
+  compares finding IDs (resolved / persisting / new).
+- Exports: JUnit XML, Markdown, SARIF 2.1.0.
+- Secret redaction of diagnostic text (never of response bodies).
+- Seeded-defect benchmark: 13 scenarios incl. 3 controls; 12/12 expected behaviours detected,
+  0 unexpected findings. Measured on one laptop: ~24 s with warm venv cache, ~65 s cold.
+- Regression tests now record `regression_reproduces` (fails exactly where the reduced case failed).
+- Bug found by the benchmark and fixed: a version whose environment failed was treated as a passing
+  reference, turning the next version's pre-existing failure into a "confirmed regression".
+- Fixed: engine `pyproject.toml` referenced a README outside the package, breaking installs.
+- 58 tests, all passing (Windows 11, CPython 3.14.6).
+
 ## Backlog (next, in order)
 
-Phase 2 (developer tooling):
-1. Typer CLI: `init`, `doctor`, `validate`, `run`, `replay`, `report`, `export`; Rich output.
-2. Config schema with precise error locations.
-3. `replay`: rerun stored cases / regression tests against a new SDK build.
-4. Robustness mode (invalid inputs), reported separately from contract-valid findings.
-5. Group composite signatures (e.g. `payment_id + status`) as related findings.
-6. Bounded unrolling for recursive schemas (currently rejected with a clear error).
-7. JUnit XML + Markdown + SARIF exports.
-8. Benchmark suite with seeded defects (null, missing field, precision, default value, dependency
-   failure, nondeterminism, intentional change) and baselines (random-valid, boundary-only).
-9. PyPI source with exact pins + hash-checked installs; Python runtime selection per version.
+Phase 3 (CI):
+1. GitHub Action wrapping `codevow run` + `export`, uploading SARIF and the report artifact.
+2. Policy engine: exceptions with owner, scope and expiry; expired exceptions never suppress.
+3. Baseline comparison against a stored run of the default branch.
 
-Phase 3: GitHub Action, policy engine (exceptions with owner/expiry), baseline comparison.
+Carried over (not done in Phase 2):
+- Robustness mode (invalid inputs), reported separately.
+- Group composite signatures (e.g. `payment_id + status`) as related findings.
+- Bounded unrolling for recursive schemas.
+- Hash-checked PyPI installs; per-version Python runtime selection. The PyPI source path is still
+  untested.
+- Benchmark baselines (random-valid, boundary-only generators) for comparison; real-package
+  benchmark with appropriately licensed public SDKs.
+- Separate public example repositories (only in-repo examples exist).
+- Hypothesis as an additional case source.
 
 ## Known limitations
 - Only response decoding is tested; request serialization is not.

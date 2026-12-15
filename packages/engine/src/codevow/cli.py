@@ -1,0 +1,296 @@
+"""codevow command-line interface.
+
+Exit codes (stable): 0 ok/review, 1 policy violation, 2 invalid configuration, 3 insufficient evidence,
+130 cancelled.
+"""
+from __future__ import annotations
+
+import importlib.metadata
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Annotated, Optional
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from . import __version__
+from .engine import EXIT_CONFIG, EXIT_OK, EXIT_POLICY, ConfigError, load_config, run
+from .exports import FORMATS
+from .report import render
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, rich_markup_mode=None,
+                  help="Codevow: know what breaks before you ship. Docs: README.md and docs/ in the repository.")
+err = Console(stderr=True, highlight=False)
+out = Console(highlight=False)
+EXIT_CANCELLED = 130
+
+Config = Annotated[Path, typer.Argument(help="Path to codevow.yaml", exists=True, dir_okay=False)]
+RunDir = Annotated[Path, typer.Argument(help="A run directory containing results.json", exists=True, file_okay=False)]
+
+
+def _load_results(run_dir: Path) -> dict:
+    p = run_dir / "results.json"
+    if not p.is_file():
+        err.print(f"codevow: {p} not found. Pass the directory a 'codevow run' wrote.")
+        raise typer.Exit(EXIT_CONFIG)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def _summary(r: dict) -> None:
+    t = Table(title=f"{r['project']}: {r['recommendation'].replace('_', ' ').upper()}", title_justify="left")
+    for col in ("Finding", "Classification", "Severity", "SDK", "Signature", "Cases"):
+        t.add_column(col, overflow="fold")
+    for f in r["findings"]:
+        t.add_row(f["id"], f["classification"].replace("_", " "), f["severity"], f["sdk_version"], f["signature"],
+                  str(len(f["case_ids"])))
+    out.print(t if r["findings"] else f"{r['project']}: no findings under the tested conditions "
+                                      f"({r['recommendation'].replace('_', ' ')})")
+
+
+def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, replay_of: dict | None = None):
+    log = (lambda *a: None) if quiet else (lambda *a: err.print(*a))
+    try:
+        results, code = run(config, out_dir, log=log, replay_of=replay_of)
+    except ConfigError as e:
+        err.print(f"codevow: invalid configuration: {e}")
+        raise typer.Exit(EXIT_CONFIG)
+    except KeyboardInterrupt:
+        err.print("codevow: cancelled; workers stopped, no results written.")
+        raise typer.Exit(EXIT_CANCELLED)
+    if as_json:
+        keys = ("run_id", "recommendation", "summary", "artifacts", "replay")
+        out.print_json(json.dumps({k: results[k] for k in keys if k in results} | {"findings": [
+            {k: f[k] for k in ("id", "classification", "severity", "sdk_version", "signature", "reproducible",
+                               "reduced", "regression_test")} for f in results["findings"]]}))
+    else:
+        _summary(results)
+        out.print(f"report: {results['artifacts']['report']}")
+    raise typer.Exit(code)
+
+
+@app.command("run")
+def run_cmd(config: Config,
+            out_dir: Annotated[Optional[Path], typer.Option("--out", help="Output dir (default .codevow/runs/<id>)")] = None,
+            as_json: Annotated[bool, typer.Option("--json", help="Machine-readable summary on stdout")] = False,
+            quiet: Annotated[bool, typer.Option("--quiet", "-q", help="No progress output")] = False):
+    """Generate cases, execute every SDK version, classify, minimize and report."""
+    _execute(config, out_dir, as_json, quiet)
+
+
+@app.command()
+def replay(run_dir: RunDir,
+           config: Annotated[Optional[Path], typer.Option(help="Config to use (default: the one the run used)")] = None,
+           out_dir: Annotated[Optional[Path], typer.Option("--out")] = None,
+           as_json: Annotated[bool, typer.Option("--json")] = False,
+           quiet: Annotated[bool, typer.Option("--quiet", "-q")] = False):
+    """Re-execute a previous run's cases and reduced responses (e.g. after an SDK fix) and compare findings."""
+    previous = _load_results(run_dir)
+    config = config or Path(previous["config"])
+    if not config.is_file():
+        err.print(f"codevow: config {config} not found; pass --config")
+        raise typer.Exit(EXIT_CONFIG)
+    _execute(config, out_dir, as_json, quiet, replay_of=previous)
+
+
+@app.command()
+def validate(config: Config):
+    """Check the config and contracts and preview generated cases, without executing any SDK."""
+    from .contracts import ContractError, load_contract
+    from .generate import generate_cases
+    try:
+        cfg = load_config(config)
+        op = cfg["contract"].get("operation")
+        contracts = {role: load_contract(cfg["_dir"] / cfg["contract"][role], op) for role in ("baseline", "candidate")}
+    except (ConfigError, ContractError) as e:
+        err.print(f"codevow: invalid: {e}")
+        raise typer.Exit(EXIT_CONFIG)
+    if not (cfg["_dir"] / cfg["adapter"]).is_file():
+        err.print(f"codevow: invalid: adapter {cfg['adapter']} not found")
+        raise typer.Exit(EXIT_CONFIG)
+    gen = generate_cases(contracts, cfg["execution"]["seed"], cfg["execution"]["max_cases"])
+    for role, c in contracts.items():
+        out.print(f"{role}: {c.path} ({c.kind}, sha256 {c.sha256[:12]})")
+        for u in c.unsupported:
+            out.print(f"  not targeted by generator: {u}")
+    diff = sum(c.contract_difference for c in gen.cases)
+    out.print(f"cases: {len(gen.cases)} ({diff} only valid under candidate), {gen.invalid_filtered} invalid discarded")
+    for v in cfg["sdk"]["versions"]:
+        kind = "pypi" if v["source"] == "pypi" else "local"
+        ok = kind in cfg["execution"]["approved_sources"]
+        out.print(f"sdk {cfg['sdk']['package']}=={v['version']}: {kind} source {'approved' if ok else 'NOT approved'}")
+    out.print("valid")
+
+
+@app.command()
+def report(run_dir: RunDir):
+    """Re-render report.html from results.json and print the summary."""
+    r = _load_results(run_dir)
+    (run_dir / "report.html").write_text(render(r), encoding="utf-8")
+    _summary(r)
+    out.print(f"report: {run_dir / 'report.html'}")
+
+
+@app.command()
+def export(run_dir: RunDir,
+           fmt: Annotated[str, typer.Option("--format", "-f", help="junit | markdown | sarif | all")] = "all",
+           out_dir: Annotated[Optional[Path], typer.Option("--out", help="Directory (default: the run dir)")] = None):
+    """Export a run as JUnit XML, Markdown (PR comments) or SARIF (code scanning)."""
+    if fmt != "all" and fmt not in FORMATS:
+        err.print(f"codevow: unknown format {fmt!r}; use one of {', '.join(FORMATS)} or all")
+        raise typer.Exit(EXIT_CONFIG)
+    r = _load_results(run_dir)
+    target = out_dir or run_dir
+    target.mkdir(parents=True, exist_ok=True)
+    for name, (fn, filename) in FORMATS.items():
+        if fmt in ("all", name):
+            (target / filename).write_text(fn(r), encoding="utf-8")
+            out.print(f"{name}: {target / filename}")
+
+
+CONFIG_TEMPLATE = """\
+project: my-api
+
+contract:
+  baseline: ./openapi-old.yaml      # the contract your SDKs were written against
+  candidate: ./openapi-new.yaml     # the contract you want to release
+  operation: {path: /things/{id}, method: get, status: "200"}
+
+adapter: ./codevow_adapter.py
+
+sdk:
+  package: my-sdk                   # distribution name, as in `pip install my-sdk`
+  versions:
+    - {version: "1.0.0", source: pypi}       # installs my-sdk==1.0.0 from PyPI
+    - {version: "2.0.0", source: ./path/to/sdk}  # or a local project directory / wheel
+
+execution:
+  timeout_seconds: 30
+  max_cases: 200
+  seed: 42
+  repeat_failures: 3
+  approved_sources: []   # add "pypi" and/or "local" once you have reviewed the sources above
+
+policy:
+  block_confirmed_regressions: true
+  expected_differences: []
+"""
+
+ADAPTER_TEMPLATE = '''\
+"""Codevow adapter: runs inside each SDK version's environment."""
+import json
+
+
+class Adapter:
+    def initialize(self, config):
+        self.config = config
+
+    def decode_response(self, response):
+        """response = {"status": int, "headers": dict, "body": parsed JSON}.
+        Push it through the SDK's real decoding path, e.g. with a mock HTTP transport,
+        and return the SDK object. Create a fresh client on every call."""
+        raise NotImplementedError("call your SDK here")
+
+    def normalize_result(self, result):
+        """Turn the SDK object into plain data (dict/list/str/int/...)."""
+        return result
+
+    def extract_observations(self, result):
+        """Return {name: JSON value} - what Codevow compares between SDK versions."""
+        return {"result": result}
+
+    def failure_signature(self, exc):
+        """Optional: a stable id for 'the same failure' that does not contain input values."""
+        return None
+'''
+
+
+@app.command()
+def init(directory: Annotated[Path, typer.Argument(file_okay=False)] = Path("."),
+         force: Annotated[bool, typer.Option(help="Overwrite existing files")] = False):
+    """Write a starter codevow.yaml and adapter into DIRECTORY."""
+    directory.mkdir(parents=True, exist_ok=True)
+    files = {directory / "codevow.yaml": CONFIG_TEMPLATE, directory / "codevow_adapter.py": ADAPTER_TEMPLATE}
+    existing = [p for p in files if p.exists()]
+    if existing and not force:
+        err.print(f"codevow: {', '.join(map(str, existing))} already exist; use --force to overwrite")
+        raise typer.Exit(EXIT_CONFIG)
+    for p, text in files.items():
+        p.write_text(text, encoding="utf-8")
+        out.print(f"wrote {p}")
+    out.print("next: edit both files, then `codevow validate codevow.yaml` and `codevow run codevow.yaml`")
+
+
+@app.command()
+def doctor(config: Annotated[Optional[Path], typer.Argument(help="Optional codevow.yaml to check")] = None):
+    """Check that this machine can run Codevow."""
+    checks: list[tuple[str, bool, str]] = []
+    checks.append(("python >= 3.11", sys.version_info >= (3, 11), sys.version.split()[0]))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        p = subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(Path(d) / "v")],
+                           capture_output=True, text=True)
+        checks.append(("venv module", p.returncode == 0, p.stderr.strip()[-200:] or "ok"))
+    p = subprocess.run([sys.executable, "-m", "pip", "--version"], capture_output=True, text=True)
+    checks.append(("pip", p.returncode == 0, p.stdout.split(" from ")[0] or p.stderr[-200:]))
+    for dist in ("jsonschema", "pyyaml", "typer"):
+        try:
+            checks.append((dist, True, importlib.metadata.version(dist)))
+        except importlib.metadata.PackageNotFoundError:
+            checks.append((dist, False, "not installed"))
+    checks.append(("disk free >= 1 GiB", shutil.disk_usage(".").free > 2**30,
+                   f"{shutil.disk_usage('.').free // 2**20} MiB"))
+    if config:
+        try:
+            load_config(config)
+            checks.append(("config", True, str(config)))
+        except ConfigError as e:
+            checks.append(("config", False, str(e)))
+    t = Table("Check", "Result", "Detail")
+    for name, ok, detail in checks:
+        t.add_row(name, "ok" if ok else "FAIL", detail)
+    out.print(t)
+    raise typer.Exit(EXIT_OK if all(ok for _, ok, _ in checks) else EXIT_CONFIG)
+
+
+@app.command()
+def benchmark(manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=False)] = Path("benchmarks/manifest.yaml"),
+              out_dir: Annotated[Optional[Path], typer.Option("--out")] = None,
+              as_json: Annotated[bool, typer.Option("--json")] = False):
+    """Run the seeded-defect benchmark suite and score detection."""
+    from .benchmark import run_benchmark
+    result = run_benchmark(manifest, out_dir, log=lambda *a: err.print(*a))
+    if as_json:
+        out.print_json(json.dumps(result))
+    else:
+        t = Table(title="Codevow benchmark", title_justify="left")
+        for col in ("Scenario", "Expected", "Matched", "Missed", "Unexpected", "Recommendation", "Seconds", "Reducer bytes"):
+            t.add_column(col, overflow="fold")
+        for s in result["scenarios"]:
+            t.add_row(s["name"], str(s["expected"]), str(s["matched"]), str(len(s["missed"])), str(len(s["unexpected"])),
+                      s["recommendation"] + ("" if s["recommendation_ok"] else " (MISMATCH)"),
+                      f"{s['seconds']:.1f}", str(s["max_reduced_bytes"] or "-"))
+        out.print(t)
+        tot = result["totals"]
+        out.print(f"detected {tot['matched']}/{tot['expected']} seeded behaviours, {tot['unexpected']} unexpected findings, "
+                  f"{tot['recommendation_mismatches']} recommendation mismatches, {tot['seconds']:.1f}s")
+    raise typer.Exit(EXIT_OK if result["passed"] else EXIT_POLICY)
+
+
+@app.command()
+def version():
+    """Print the Codevow version."""
+    out.print(f"codevow {__version__}")
+
+
+def main() -> int:
+    try:
+        app()
+    except KeyboardInterrupt:
+        err.print("codevow: cancelled")
+        return EXIT_CANCELLED
+    return 0
+

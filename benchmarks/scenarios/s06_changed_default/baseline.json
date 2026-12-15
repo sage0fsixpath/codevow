@@ -1,0 +1,13 @@
+{
+  "type": "object",
+  "required": [],
+  "properties": {
+    "currency": {
+      "enum": [
+        "usd",
+        "eur"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

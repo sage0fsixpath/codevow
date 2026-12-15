@@ -72,3 +72,10 @@ def test_safe_when_nothing_found():
     cases = [case("a", True, True)]
     assert run(cases, {"1": {"a": OK(x=1)}, "2": {"a": OK(x=1)}}) == []
     assert recommend([], {}) == "safe_under_tested_conditions"
+
+
+def test_failed_environment_is_not_a_passing_reference():
+    # 1.0.0 never ran; 2.0.0 failing on baseline-valid input must not be blamed on an SDK change
+    cases = [case("a", True, True)]
+    fs = run(cases, {"2": {"a": ERR("E")}}, env={"1": "install_failed", "2": "ready"})
+    assert sorted(f.classification for f in fs) == ["environment_failure", "existing_baseline_failure"]
