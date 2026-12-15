@@ -153,6 +153,33 @@ def render(results: dict) -> str:
                            f"<td><pre>{_e(detail[:1500])}</pre></td><td>{_status(red_o['kind']) if red_o else '-'}</td></tr>")
             out.append("</table>")
 
+    an = (r.get("intelligence") or {}).get("analysis")
+    if an:
+        out.append("<h2>Analysis (deterministic)</h2><p class='muted'>Computed from the contracts and observed results; "
+                   "no model involved.</p><h3>Contract changes</h3>")
+        if an["contract_changes"]:
+            out.append("<table><tr><th>Path</th><th>Change</th><th>Risk for clients</th><th>Exercised by this run</th></tr>")
+            for c in an["contract_changes"]:
+                ex = {True: "<span class=PASS>yes</span>", False: "<span class=FAIL>NO</span>", None: "n/a"}[c["exercised"]]
+                out.append(f"<tr><td><code>{_e(c['path'])}</code></td><td>{_e(c['kind'].replace('_', ' '))}: {_e(c['detail'])}</td>"
+                           f"<td>{_e(c['risk'].replace('_', ' '))}</td><td>{ex}</td></tr>")
+            out.append("</table>")
+        else:
+            out.append("<p>No differences found between the response schemas.</p>")
+        if an["unexercised_risky_changes"]:
+            out.append("<p class='FAIL'>Some risky changes were not exercised: raise <code>max_cases</code> or add "
+                       "<code>examples</code> for those fields, then run again.</p>")
+        for g in an["groups"]:
+            out.append(f"<p>Related: {_e(g['note'])}</p>")
+    ai = (r.get("intelligence") or {}).get("ai")
+    if ai:
+        out.append(f"<h2>AI hypotheses (not verified)</h2><p class='verdict review_required'>{_e(ai['label'])}</p>"
+                   f"<p class='muted'>{_e(ai['provider'])} · {_e(ai['model'])} · {_e(ai['generated_at'])}</p>"
+                   f"<p>{_e(ai['summary'])}</p><ul>")
+        out += [f"<li><code>{_e(x['id'])}</code> ({_e(x['confidence'])} confidence): {_e(x['likely_cause'])}"
+                f"<br>Suggested fix: {_e(x['suggested_fix'])}</li>" for x in ai["findings"]]
+        out.append("</ul>")
+
     out.append("<h2>Reproduction</h2><pre>" + _e(r["reproduce"]) + "</pre>")
     out.append("<h2>Limitations</h2><ul>" + "".join(f"<li>{_e(x)}</li>" for x in r["limitations"]) + "</ul>")
     out.append("</main></body></html>")

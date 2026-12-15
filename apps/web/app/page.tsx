@@ -32,10 +32,11 @@ const STATUS = [
   ["CLI, HTML/JSON/JUnit/SARIF reports, regression tests", "Available"],
   ["Release policy with expiring exceptions", "Available"],
   ["GitHub Action", "Available"],
-  ["Team workspace, runners, release history", "Alpha"],
+  ["Team workspace, runners, release history, insights", "Alpha"],
   ["JavaScript, Go and Java SDKs", "Planned"],
-  ["AI explanations (optional, local models first)", "Planned"],
-  ["Billing and paid plans", "Planned"],
+  ["Contract change analysis and coverage of changes", "Available"],
+  ["AI explanations (optional, local models first)", "Experimental"],
+  ["Paid plans (billing not active yet)", "Planned"],
 ];
 
 export default function Home() {
@@ -165,7 +166,7 @@ python -m venv .venv
               {STATUS.map(([f, s]) => (
                 <tr key={f} className="border-t border-line dark:border-line-d">
                   <td className="py-2.5 pr-4">{f}</td>
-                  <td className={`py-2.5 text-right font-mono text-xs uppercase tracking-wider ${s === "Planned" ? "text-slate dark:text-slate-d" : "text-pass-text dark:text-pass-d"}`}>{s}</td>
+                  <td className={`py-2.5 text-right font-mono text-xs uppercase tracking-wider ${s === "Planned" || s === "Experimental" ? "text-slate dark:text-slate-d" : "text-pass-text dark:text-pass-d"}`}>{s}</td>
                 </tr>
               ))}
             </tbody>

@@ -178,3 +178,43 @@ def test_compare_command(run_dir, tmp_path):
     assert res.exit_code == 0 and "resolved" in res.stdout
     res = cli.invoke(app, ["compare", str(tmp_path / "only2"), str(run_dir), "--fail-on-new"])
     assert res.exit_code == 1
+
+
+def test_explain_with_local_fake_model(run_dir, tmp_path):
+    import shutil
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    work = tmp_path / "run"
+    shutil.copytree(run_dir, work)
+    finding = json.loads((work / "results.json").read_text(encoding="utf-8"))["findings"][0]["id"]
+    replies = [json.dumps({"summary": "1.0.0 rejects numeric ids.", "findings": [
+        {"id": finding, "likely_cause": "str-only field", "suggested_fix": "accept int", "confidence": "medium"}],
+        "suggested_tests": [{"description": "big id", "example_response": {"payment_id": 10**12, "amount": 1, "status": "success"}}]}),
+        "not json at all"]
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            self.rfile.read(int(self.headers["Content-Length"]))
+            data = json.dumps({"message": {"content": replies.pop(0)}}).encode()
+            self.send_response(200); self.send_header("Content-Length", str(len(data))); self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        res = cli.invoke(app, ["explain", str(work), "--base-url", url, "--model", "fake"])
+        assert res.exit_code == 0, res.output
+        saved = json.loads((work / "results.json").read_text(encoding="utf-8"))
+        ai = saved["intelligence"]["ai"]
+        assert ai["findings"][0]["id"] == finding and ai["suggested_tests"][0]["valid_under_candidate"] is True
+        assert saved["recommendation"] == "block"  # the model never changes the verdict
+        assert "AI hypotheses (not verified)" in (work / "report.html").read_text(encoding="utf-8")
+        before = (work / "results.json").read_text(encoding="utf-8")
+        res = cli.invoke(app, ["explain", str(work), "--base-url", url, "--model", "fake"])
+        assert res.exit_code == 3 and (work / "results.json").read_text(encoding="utf-8") == before
+    finally:
+        srv.shutdown()

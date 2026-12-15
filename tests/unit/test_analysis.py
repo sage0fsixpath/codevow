@@ -1,0 +1,69 @@
+from jsonschema import Draft202012Validator
+
+from codevow.analysis import components, contract_changes, groups, priority, triggers
+
+
+def kinds(base, cand):
+    return {(c["path"], c["kind"], c["risk"]) for c in contract_changes(base, cand)}
+
+
+def obj(props, required=(), **kw):
+    return {"type": "object", "properties": props, "required": list(required), **kw}
+
+
+def test_widening_and_nullability_are_risky_narrowing_is_safe():
+    assert ("$.id", "type_widened", "may_break_clients") in kinds(obj({"id": {"type": "string"}}),
+                                                                   obj({"id": {"type": ["string", "integer"]}}))
+    assert ("$.n", "nullable_added", "may_break_clients") in kinds(obj({"n": {"type": "string"}}),
+                                                                    obj({"n": {"type": ["string", "null"]}}))
+    assert ("$.id", "type_narrowed", "usually_safe") in kinds(obj({"id": {"type": ["string", "integer"]}}),
+                                                               obj({"id": {"type": "string"}}))
+
+
+def test_enum_required_and_properties():
+    base = obj({"s": {"enum": ["a", "b"]}, "e": {"type": "string"}, "gone": {"type": "string"}}, required=["e"])
+    cand = obj({"s": {"enum": ["a", "c"]}, "e": {"type": "string"}, "new": {"type": "string"}},
+               additionalProperties=True)
+    k = kinds(base, cand)
+    assert ("$.s", "enum_values_added", "may_break_clients") in k
+    assert ("$.s", "enum_values_removed", "usually_safe") in k
+    assert ("$.e", "field_now_optional", "may_break_clients") in k
+    assert ("$.gone", "property_removed", "may_break_clients") in k
+    assert ("$.new", "property_added", "usually_safe") in k
+
+
+def test_bounds_and_nested_arrays():
+    base = obj({"xs": {"type": "array", "items": {"type": "integer", "maximum": 10}}}, additionalProperties=False)
+    cand = obj({"xs": {"type": "array", "items": {"type": "integer", "maximum": 100}}})
+    k = kinds(base, cand)
+    assert ("$.xs[]", "constraint_relaxed", "may_break_clients") in k
+    assert ("$", "additional_properties_allowed", "may_break_clients") in k
+
+
+def test_bound_on_new_branch_is_not_reported():
+    base = obj({"id": {"type": "string", "minLength": 1}})
+    cand = obj({"id": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "integer", "minimum": 1}]}})
+    assert {c["kind"] for c in contract_changes(base, cand)} == {"type_widened"}
+
+
+def test_no_changes():
+    s = obj({"a": {"type": "string"}}, required=["a"])
+    assert contract_changes(s, s) == []
+
+
+def test_triggers_point_at_fields():
+    v = Draft202012Validator(obj({"id": {"type": "string"}, "s": {"enum": ["a"]}}, required=["id", "s"]))
+    t = triggers({"id": 1}, v)
+    assert {x["path"] for x in t} == {"$.id", "$.s"}
+    assert triggers({"id": "x", "s": "a"}, v) == []
+
+
+def test_composite_findings_are_grouped():
+    f = lambda i, sig: {"id": i, "sdk_version": "1", "classification": "confirmed_regression", "signature": sig,  # noqa: E731
+                        "severity": "high", "case_ids": ["c"] * 5, "reproducible": True}
+    fs = [f("A", "E[x:t]"), f("B", "E[y:t]"), f("AB", "E[x:t;y:t]"), f("C", "Other@fn")]
+    assert components("E[x:t;y:t]") == ["x:t", "y:t"] and components("Other@fn") == ["Other@fn"]
+    g = groups(fs)
+    assert g == [{"sdk_version": "1", "finding": "AB", "combines": ["A", "B"], "note": g[0]["note"]}]
+    order = [r["finding"] for r in priority(fs, g)]
+    assert order.index("AB") > order.index("A")  # combined failures rank below their parts

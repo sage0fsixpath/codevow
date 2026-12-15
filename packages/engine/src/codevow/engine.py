@@ -12,6 +12,7 @@ import yaml
 
 from . import __version__
 from .contracts import ContractError, load_contract
+from .analysis import analyze
 from .diff import Finding, classify, observation_diff
 from . import policy as release_policy
 from .environments import prepare
@@ -230,6 +231,8 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
     rec = evaluation["decision"]
     results = _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outcomes, findings, rec, workers)
     results["policy_evaluation"] = evaluation
+    results["intelligence"] = {"analysis": analyze(contracts, gen.cases, results["findings"],
+                                                   {c.id: c.body for c in gen.cases})}
     for f in evaluation["exceptions_expired"]:
         log(f"  WARNING: exception for {f['finding']} (owner {f['owner']}) expired {f['expired']}; it no longer applies")
     if baseline is not None:

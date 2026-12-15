@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { AIBlock, type AI, type Analysis, ContractChanges } from "@/components/analysis";
 import { type Cell, Matrix } from "@/components/matrix";
 import { useRole } from "@/components/session";
 import { SharePanel } from "@/components/share";
@@ -20,6 +21,7 @@ interface RunDetail extends RunRow {
       exceptions_applied: { finding: string; owner: string; reason: string; expires: string }[];
       exceptions_expired: { finding: string; owner: string; expired: string }[] };
     baseline_comparison?: { of: string; new: string[]; resolved: string[]; persisting: string[] };
+    intelligence?: { analysis?: Analysis; ai?: AI };
   };
 }
 
@@ -88,6 +90,9 @@ export default function RunPage() {
               </table></div>
             ) : <p className="text-sm">No findings under the tested conditions. This is not a guarantee of compatibility.</p>}
           </Panel>
+
+          {r.intelligence?.analysis ? <Panel title="What changed in the contract"><ContractChanges analysis={r.intelligence.analysis} /></Panel> : null}
+          {r.intelligence?.ai ? <AIBlock ai={r.intelligence.ai} /> : null}
 
           {r.policy_evaluation ? (
             <Panel title="Release policy">

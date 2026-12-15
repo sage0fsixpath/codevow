@@ -25,12 +25,16 @@ def clean_freeze(freeze: list[str]) -> list[str]:
 _PATH = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|/(?:home|Users|root|tmp|var|opt|usr|private|mnt|srv|workspace)/)[^\s\"'<>|]*")
 
 
+def scrub_text(text: str) -> str:
+    return _PATH.sub(lambda m: PurePath(m.group(0).replace("\\", "/")).name or "<path>", text)
+
+
 def scrub_paths(node):
     """Remove directory parts of absolute paths from diagnostic text, recursively, in place."""
     if isinstance(node, dict):
         for k, v in node.items():
             if isinstance(v, str) and k in ("traceback", "message", "error", "stderr"):
-                node[k] = _PATH.sub(lambda m: PurePath(m.group(0).replace("\\", "/")).name or "<path>", v)
+                node[k] = scrub_text(v)
             elif k not in ("body", "reduced"):
                 scrub_paths(v)
     elif isinstance(node, list):

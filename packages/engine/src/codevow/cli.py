@@ -327,6 +327,53 @@ def upload(run_dir: RunDir,
     out.print(f"{'already uploaded' if res.get('duplicate') else 'uploaded'}: run {res['id']}")
 
 
+@app.command()
+def explain(run_dir: RunDir,
+            provider: Annotated[str, typer.Option(envvar="CODEVOW_LLM_PROVIDER", help="ollama | openai (any OpenAI-compatible server, e.g. llama.cpp)")] = "ollama",
+            model: Annotated[str, typer.Option(envvar="CODEVOW_LLM_MODEL", help="Model name on that server")] = "llama3.1",
+            base_url: Annotated[Optional[str], typer.Option(envvar="CODEVOW_LLM_BASE_URL", help="Default: http://localhost:11434 (ollama) or http://localhost:8080 (openai)")] = None,
+            audience: Annotated[str, typer.Option(help="engineer | manager")] = "engineer",
+            allow_remote: Annotated[bool, typer.Option(help="Allow a non-local model server. Evidence about your API leaves this machine.")] = False,
+            dry_run: Annotated[bool, typer.Option(help="Print exactly what would be sent, send nothing")] = False):
+    """Optional: ask a language model for hypotheses about a run's findings. Never changes a verdict."""
+    from . import llm
+    r = _load_results(run_dir)
+    if audience not in llm.AUDIENCE:
+        err.print("codevow: --audience must be engineer or manager")
+        raise typer.Exit(EXIT_CONFIG)
+    if dry_run:
+        out.print_json(json.dumps(llm.messages(llm.build_evidence(r), audience)))
+        return
+    base_url = base_url or ("http://localhost:11434" if provider == "ollama" else "http://localhost:8080")
+    validator = None
+    try:
+        from .contracts import load_contract
+        cfg = load_config(r["config"])
+        validator = load_contract(cfg["_dir"] / cfg["contract"]["candidate"], cfg["contract"].get("operation")).validator()
+    except Exception:  # noqa: BLE001 - checking suggestions is best effort; they are then marked unchecked
+        pass
+    try:
+        ai = llm.explain(r, provider, base_url, model, allow_remote=allow_remote, audience=audience,
+                         candidate_validator=validator)
+    except llm.LLMError as e:
+        err.print(f"codevow: explain failed: {e}")
+        raise typer.Exit(EXIT_INCONCLUSIVE)
+    r.setdefault("intelligence", {})["ai"] = ai
+    (run_dir / "results.json").write_text(json.dumps(r, indent=2, ensure_ascii=False), encoding="utf-8")
+    (run_dir / "report.html").write_text(render(r), encoding="utf-8")
+    out.print(ai["label"])
+    out.print(f"\n{ai['summary']}\n")
+    for x in ai["findings"]:
+        out.print(f"{x['id']} ({x['confidence']}): {x['likely_cause']}\n  fix: {x['suggested_fix']}")
+    for t in ai["suggested_tests"]:
+        ok = {True: "valid under candidate contract", False: "NOT valid under candidate contract",
+              None: "not checked"}[t["valid_under_candidate"]]
+        out.print(f"suggested test ({ok}): {t['description']}")
+    if ai["dropped_items"]:
+        out.print(f"{ai['dropped_items']} item(s) referring to unknown findings were discarded.")
+    out.print(f"saved to {run_dir / 'results.json'} and report.html")
+
+
 exceptions_app = typer.Typer(no_args_is_help=True, help="Policy exceptions approved in the Codevow web app.")
 app.add_typer(exceptions_app, name="exceptions")
 

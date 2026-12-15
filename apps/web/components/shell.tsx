@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Activity, Bell, BookOpen, CreditCard, FileCheck2, FolderGit2, Gauge, KeyRound, ListChecks, LogOut, Rocket, ScrollText,
+  Activity, Bell, BookOpen, ChartColumn, CreditCard, FileCheck2, FolderGit2, Gauge, KeyRound, ListChecks, LogOut, Rocket, ScrollText,
   Server, Settings, Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -16,6 +16,7 @@ const NAV = [
     { href: "", label: "Overview", icon: Gauge },
     { href: "/runs", label: "Test runs", icon: Activity },
     { href: "/releases", label: "Releases", icon: Rocket },
+    { href: "/insights", label: "Insights", icon: ChartColumn },
     { href: "/projects", label: "Projects", icon: FolderGit2 },
     { href: "/exceptions", label: "Exceptions", icon: FileCheck2 },
   ] },
@@ -28,7 +29,7 @@ const NAV = [
   ] },
 ];
 // Shown, never linked: the product does not have these yet.
-const PLANNED = ["Policy editor", "Regression test library", "Integrations", "Intelligence"];
+const PLANNED = ["Policy editor", "Regression test library", "Integrations"];
 
 interface Notes { unread: number; items: { id: string; org: string; title: string; link: string; created_at: string; read: boolean }[] }
 

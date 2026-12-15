@@ -78,6 +78,12 @@ def to_markdown(r: dict) -> str:
             if f.get("reduced") is not None:
                 lines += [f"<details><summary>{f['id']}: reduced response</summary>", "", "```json",
                           json.dumps(f["reduced"], indent=2, ensure_ascii=False), "```", "", "</details>", ""]
+    an = (r.get("intelligence") or {}).get("analysis")
+    if an and an["unexercised_risky_changes"]:
+        lines += ["**Not exercised by this run:** " + ", ".join(
+            f"`{_cell(c['path'])}` ({c['kind'].replace('_', ' ')})" for c in an["unexercised_risky_changes"]), ""]
+    if an:
+        lines += [f"- {_cell(g['note'])}" for g in an["groups"]] + ([""] if an["groups"] else [])
     lines += ["Environments: " + ", ".join(f"`{_cell(r['package'])}=={_cell(e['sdk_version'])}` {e['status']}"
                                            for e in r["environments"]), "",
               "_Evidence from actual SDK execution. A clean run is not a guarantee of compatibility._", ""]

@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Phase 6: deterministic analysis (contract diff, coverage, triggers, grouping, priority), optional
+  local-first `codevow explain`, history insights.
+- Fix: uploads no longer include local `file://` paths from pip freeze.
 - Phase 5: email verification, password reset, invitations, notifications, shared report links,
   exception registry with approval and `codevow exceptions pull`, plans/usage/limits, signed billing
   webhook (inactive), data export/deletion/retention, Docker Compose deployment, metrics, runbooks.

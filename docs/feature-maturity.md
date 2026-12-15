@@ -32,6 +32,9 @@
 | Docker Compose self-hosting, metrics, runbooks | Alpha (CI smoke-tested, not run in production) |
 | SSO, SCIM, MFA | Planned |
 | Runner job leasing / heartbeats | Planned |
-| AI explanations | Planned |
+| Deterministic analysis (contract diff, coverage, triggers, grouping) | Alpha |
+| Priority score | Experimental |
+| AI explanations (`codevow explain`, local-first) | Experimental (not evaluated with real models) |
+| History insights | Alpha |
 | Other languages (JS/TS, Go, Java, ...) | Planned |
 | Container / microVM isolated runner | Planned |

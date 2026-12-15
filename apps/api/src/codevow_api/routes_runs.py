@@ -177,6 +177,7 @@ def get_finding(org_slug: str, run_id: str, finding_id: str, user: User = Depend
     return {"run": run_row(r, slug), "finding": f, "package": r.results.get("package"),
             "versions": [e["sdk_version"] for e in r.results.get("environments", [])],
             "representative_case": r.results.get("cases", {}).get(f.get("representative")),
+            "intelligence": r.results.get("intelligence"),
             "history": [{"id": h.id, "run_id": h.run_id, "release": h.release, "created_at": h.created_at}
                         for h in history]}
 
@@ -242,4 +243,62 @@ def dashboard(org_slug: str, days: int = 30, user: User = Depends(current_user),
                      for s, (p, r) in latest_per_project.items()],
         "trend": [{"date": d, **c} for d, c in sorted(by_day.items())],
         "recent_findings": recent[:20],
+    }
+
+
+@router.get("/organizations/{org_slug}/insights")
+def insights(org_slug: str, project: str | None = None, days: int = 90, user: User = Depends(current_user),
+             db: Session = Depends(get_db)):
+    """History across uploaded runs: recurring findings, failures per SDK version, time to resolution.
+    Counts only what was uploaded; runs kept locally are invisible here."""
+    org, _ = require_org(db, user, org_slug)
+    if not 1 <= days <= 730:
+        raise error(422, "invalid_range", "days must be 1-730")
+    since = utcnow() - timedelta(days=days)
+    q = select(TestRun.id, TestRun.project_id, TestRun.created_at, TestRun.release, Project.slug) \
+        .join(Project, Project.id == TestRun.project_id).where(TestRun.org_id == org.id, TestRun.created_at >= since)
+    if project:
+        q = q.where(Project.slug == project)
+    runs = sorted(db.execute(q).all(), key=lambda r: r.created_at)
+    run_ids = [r.id for r in runs]
+    rows = db.execute(select(FindingRecord).where(FindingRecord.org_id == org.id,
+                                                  FindingRecord.test_run_id.in_(run_ids))).scalars().all() if run_ids else []
+    run_at = {r.id: r for r in runs}
+    latest = {}
+    for r in runs:
+        latest[r.project_id] = r.id
+    latest_ids = {pid: {f.finding_id for f in rows if f.test_run_id == rid} for pid, rid in latest.items()}
+
+    by_finding: dict[tuple[str, str], list] = {}
+    for f in rows:
+        by_finding.setdefault((f.project_id, f.finding_id), []).append(f)
+    recurring, resolved_days = [], []
+    for (pid, fid), occ in by_finding.items():
+        occ.sort(key=lambda f: run_at[f.test_run_id].created_at)
+        first, last = run_at[occ[0].test_run_id], run_at[occ[-1].test_run_id]
+        open_now = fid in latest_ids.get(pid, set())
+        if not open_now:  # resolved: the first later run of the project without it
+            after = next((r for r in runs if r.project_id == pid and r.created_at > last.created_at), None)
+            if after is not None:
+                resolved_days.append((after.created_at - first.created_at).total_seconds() / 86400)
+        recurring.append({"project": first.slug, "finding_id": fid, "runs": len(occ), "open": open_now,
+                          "classification": occ[-1].classification, "sdk_version": occ[-1].sdk_version,
+                          "signature": occ[-1].signature, "first_seen": first.created_at, "last_seen": last.created_at,
+                          "latest_run": occ[-1].test_run_id})
+    recurring.sort(key=lambda x: (-x["runs"], not x["open"], x["finding_id"]))
+    per_version: dict[str, Counter] = {}
+    for f in rows:
+        per_version.setdefault(f.sdk_version, Counter())[f.classification] += 1
+    flaky = sum(1 for f in rows if f.classification == "flaky")
+    resolved_days.sort()
+    median = resolved_days[len(resolved_days) // 2] if resolved_days else None
+    return {
+        "range_days": days, "runs": len(runs), "distinct_findings": len(by_finding),
+        "open_findings": sum(1 for x in recurring if x["open"]), "resolved_findings": len(resolved_days),
+        "median_days_to_resolve": round(median, 1) if median is not None else None,
+        "flaky_occurrences_per_run": round(flaky / len(runs), 3) if runs else 0,
+        "recurring": recurring[:50],
+        "by_sdk_version": [{"sdk_version": v, **dict(c)} for v, c in sorted(per_version.items())],
+        "note": "Computed from uploaded runs only. Time to resolve is measured from first upload with the finding "
+                "to the first later upload without it.",
     }

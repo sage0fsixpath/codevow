@@ -200,7 +200,8 @@ def test_cross_tenant_isolation(app, tenant, results):
     mallory.post("/api/v1/organizations/evil/projects", json={"slug": "payments", "name": "Same slug"})
     o, run1 = tenant["org"], tenant["run1"]
     for path in (f"/api/v1/organizations/{o}", f"/api/v1/organizations/{o}/runs", f"/api/v1/organizations/{o}/members",
-                 f"/api/v1/organizations/{o}/runs/{run1}", f"/api/v1/organizations/{o}/dashboard"):
+                 f"/api/v1/organizations/{o}/runs/{run1}", f"/api/v1/organizations/{o}/dashboard",
+                 f"/api/v1/organizations/{o}/insights", f"/api/v1/organizations/{o}/exceptions"):
         assert mallory.get(path).status_code == 404, path
     # another org's run id through the attacker's own org
     assert mallory.get(f"/api/v1/organizations/evil/runs/{run1}").status_code == 404
@@ -239,3 +240,15 @@ def test_upload_payload_privacy_and_transport():
     with pytest.raises(UploadError, match="plain http"):
         check_server("http://codevow.example.com")
     assert check_server("http://localhost:8000/") == "http://localhost:8000"
+
+
+def test_insights_history(tenant):
+    a, o = tenant["client"], tenant["org"]
+    ins = a.get(f"/api/v1/organizations/{o}/insights?project=payments").json()
+    assert ins["runs"] == 2 and ins["distinct_findings"] >= 5
+    # v2.0.0 upload kept only the 2.0.0 findings: the 1.0.0 ones count as resolved
+    assert ins["resolved_findings"] >= 3 and ins["median_days_to_resolve"] is not None
+    open_ids = {r["finding_id"] for r in ins["recurring"] if r["open"]}
+    assert all(r["sdk_version"] == "2.0.0" for r in ins["recurring"] if r["finding_id"] in open_ids)
+    assert any(v["sdk_version"] == "1.0.0" and v.get("confirmed_regression") for v in ins["by_sdk_version"])
+    assert a.get(f"/api/v1/organizations/{o}/insights?days=0").status_code == 422

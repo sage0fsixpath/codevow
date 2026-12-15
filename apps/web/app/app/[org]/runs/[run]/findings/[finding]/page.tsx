@@ -4,6 +4,7 @@ import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { AIBlock, type AI, type Analysis } from "@/components/analysis";
 import { ExceptionList, RequestException } from "@/components/exceptions";
 import { useRole } from "@/components/session";
 import { Crumbs } from "@/components/shell";
@@ -13,6 +14,7 @@ import type { Finding, Outcome, RunRow } from "@/lib/types";
 
 interface FindingDetail {
   run: RunRow; finding: Finding; package: string; versions: string[];
+  intelligence?: { analysis?: Analysis; ai?: AI };
   representative_case: { body: unknown; valid_under: Record<string, boolean>; outcomes: Record<string, Outcome> } | null;
   history: { id: string; run_id: string; release: string | null; created_at: string }[];
 }
@@ -62,6 +64,20 @@ export default function FindingPage() {
               <div key={String(k)}><dt className="font-mono text-[0.6875rem] uppercase tracking-wider text-slate dark:text-slate-d">{k}</dt><dd className="mt-0.5">{v}</dd></div>
             ))}
           </dl>
+
+          {data.intelligence?.analysis?.triggers[f.id] ? (
+            <Panel title="Why this response is new">
+              {data.intelligence.analysis.triggers[f.id].length ? (
+                <ul className="space-y-1 text-sm">
+                  {data.intelligence.analysis.triggers[f.id].map((t) => (
+                    <li key={t.path}><Mono>{t.path}</Mono>: {t.problem}</li>
+                  ))}
+                  <li className="text-xs text-slate dark:text-slate-d">Where the failing response leaves what the baseline contract allowed.</li>
+                </ul>
+              ) : <p className="text-sm">The baseline contract already allowed this response: the failure is not caused by the contract change.</p>}
+            </Panel>
+          ) : null}
+          {data.intelligence?.ai ? <AIBlock ai={data.intelligence.ai} finding={f.id} /> : null}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Panel title="Original failing response">

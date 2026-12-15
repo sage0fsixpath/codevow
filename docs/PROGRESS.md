@@ -112,11 +112,29 @@ Done:
 - Browser check against the real API: share link opened signed out, email verification through the
   console backend, exception request with self-approval correctly unavailable, plan page.
 
+## Milestone: Phase 6, intelligence (2026-12-15)
+
+Done:
+- `analysis.py` (deterministic, every run): contract diff with client risk, coverage of risky changes
+  by the run, triggering paths per failure, grouping of combined failures (closes the composite
+  signature backlog item), experimental transparent priority score. In report, Markdown, web app.
+- `llm.py` + `codevow explain`: provider-neutral (Ollama, any OpenAI-compatible server), local only
+  unless `--allow-remote` (HTTPS required), `--dry-run` shows the exact evidence, fenced untrusted
+  evidence, strict JSON validation, unknown ids dropped, suggestions checked against the contract,
+  fixed "not verified" label, never affects verdicts.
+- Insights API and page: recurring findings, open/resolved, median days to resolve, per-version counts.
+- Fixed before starting: pip freeze leaked `file:///home/...` paths into uploads (freeze was also split
+  on whitespace); the privacy test now checks POSIX paths and `file:` URLs.
+
+Not done in Phase 6:
+- Evaluation with real models (only a fake model server is exercised in tests).
+- Adapter drafting assistance; historical regression prediction; risk-guided generation experiments.
+- AI inside the web app (explanations are produced on the runner, then uploaded with the results).
+
 ## Backlog (next, in order)
 
-Phase 6 (intelligence): optional AI explanations through a provider-neutral, local-first model
-adapter; failure grouping (including composite signatures); suggested test cases; adapter drafts
-for review; historical analytics.
+Phase 7 (enterprise, only after validated demand): more SDK languages, SSO/SCIM, private
+deployments, advanced governance, hardened hosted execution.
 
 Not done in Phase 5:
 - A real payment provider adapter and checkout (blocked on provider eligibility and legal/tax setup).
