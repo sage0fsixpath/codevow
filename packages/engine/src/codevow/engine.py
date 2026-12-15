@@ -15,7 +15,7 @@ from .contracts import ContractError, load_contract
 from .analysis import analyze
 from .diff import Finding, classify, observation_diff
 from . import policy as release_policy
-from .environments import prepare
+from .environments import WORKER_FILE_NAME, prepare, prepare_npm, runner_for
 from .execution import Worker, WorkerError
 from .generate import canonical, fixed_cases, generate_cases
 from .minimize import minimize
@@ -86,8 +86,15 @@ def load_config(path: str | Path) -> dict:
         if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
             raise ConfigError(f"{path}: execution.{key} must be an integer in [{lo}, {hi}]")
     approved = ex.setdefault("approved_sources", [])
-    if not isinstance(approved, list) or set(approved) - {"local", "pypi"}:
-        raise ConfigError(f"{path}: execution.approved_sources may contain only 'local' and 'pypi'")
+    if not isinstance(approved, list) or set(approved) - {"local", "pypi", "npm"}:
+        raise ConfigError(f"{path}: execution.approved_sources may contain only 'local', 'pypi' and 'npm'")
+    language = sdk.setdefault("language", "python")
+    if language not in ("python", "javascript"):
+        raise ConfigError(f"{path}: sdk.language must be 'python' or 'javascript' (TypeScript SDKs: their built JavaScript)")
+    for i, v in enumerate(versions):
+        allowed = ("npm",) if language == "javascript" else ("pypi",)
+        if not (v["source"] in allowed or not str(v["source"]).isalpha()):
+            raise ConfigError(f"{path}: sdk.versions[{i}].source must be {allowed[0]} or a local path for a {language} SDK")
     cfg["comparison"] = cfg.get("comparison") or {}
     cfg["policy"] = cfg.get("policy") or {}
     if cfg["policy"].get("exceptions_file"):  # e.g. written by `codevow exceptions pull`
@@ -109,7 +116,10 @@ def load_config(path: str | Path) -> dict:
 
 
 def _response(status: str, body) -> dict:
-    return {"status": int(status), "headers": {"content-type": "application/json"}, "body": body}
+    # raw_body is the exact JSON text: SDKs that parse it themselves (e.g. JavaScript with large integers)
+    # must see what a real HTTP response would contain, not a value already parsed by the worker.
+    return {"status": int(status), "headers": {"content-type": "application/json"}, "body": body,
+            "raw_body": json.dumps(body, ensure_ascii=False)}
 
 
 def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
@@ -157,11 +167,17 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
 
     envs, workers = [], {}
     for v in cfg["sdk"]["versions"]:
-        env = prepare(package, v["version"], str(v["source"]), config_dir=base,
-                      cache_dir=(base / (ex.get("cache_dir") or os.environ.get("CODEVOW_CACHE_DIR") or ".codevow/envs")).resolve(), approved=ex["approved_sources"],
-                      base_python=ex.get("python"), log=log)
+        cache_dir = (base / (ex.get("cache_dir") or os.environ.get("CODEVOW_CACHE_DIR") or ".codevow/envs")).resolve()
+        if cfg["sdk"]["language"] == "javascript":
+            env = prepare_npm(package, v["version"], str(v["source"]), config_dir=base, cache_dir=cache_dir,
+                              approved=ex["approved_sources"], log=log)
+        else:
+            env = prepare(package, v["version"], str(v["source"]), config_dir=base, cache_dir=cache_dir,
+                          approved=ex["approved_sources"], base_python=ex.get("python"), log=log)
         if env.status == "ready":
-            w = Worker(env.python, adapter, package, cfg.get("adapter_config"), timeout=ex["timeout_seconds"])
+            command = [*env.runner, str(Path(env.path) / WORKER_FILE_NAME)] if env.language == "javascript" else None
+            w = Worker(env.python, adapter, package, cfg.get("adapter_config"), timeout=ex["timeout_seconds"],
+                       command=command)
             try:
                 ready = w.start()
                 if ready["package_version"] != env.sdk_version:
@@ -268,11 +284,12 @@ def _regression(f: Finding, out, package, adapter, cfg, run_id, seed, workers, e
                       adapter=adapter, config=cfg.get("adapter_config") or {}, response=_response(
                           str(cfg["contract"].get("operation", {}).get("status", "200")), f.reduced),
                       expected=expected, ignore=ignore, failing=failing, passing=passing,
-                      run_id=run_id, seed=seed, version=__version__)
+                      run_id=run_id, seed=seed, version=__version__, language=cfg["sdk"]["language"],
+                      sdk_dir=next((e.path for e in envs if e.sdk_version in failing), envs[0].path))
     f.regression_test = str(path)
-    pythons = {e.sdk_version: e.python for e in envs if e.sdk_version in workers}
-    f.regression_verification = {v: run_test(py, path) for v, py in pythons.items()}
-    f.regression_reproduces = f.regression_verification == {v: v in passing for v in pythons}
+    ready = {e.sdk_version: e for e in envs if e.sdk_version in workers}
+    f.regression_verification = {v: run_test(runner_for(e), path, sdk_dir=e.path) for v, e in ready.items()}
+    f.regression_reproduces = f.regression_verification == {v: v in passing for v in ready}
 
 
 def _explain(f: Finding, package, outcomes, by_id) -> str:

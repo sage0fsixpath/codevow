@@ -28,6 +28,12 @@ class Environment:
     artifact_sha256: str = ""
     freeze: list[str] = field(default_factory=list)
     cached: bool = False
+    language: str = "python"
+    runner: list[str] = field(default_factory=list)  # argv prefix that runs a script in this environment
+
+
+def runner_for(env: "Environment") -> list[str]:
+    return env.runner or [env.python, "-I"]
 
 
 def tree_hash(path: Path) -> str:
@@ -119,3 +125,85 @@ def _report_hash(report: Path, package: str) -> str:
     except (OSError, KeyError, ValueError):
         pass
     return ""
+
+
+# ------------------------------------------------------------------ JavaScript / TypeScript (npm)
+
+NODE_FILES = Path(__file__).with_name("node")
+WORKER_FILE_NAME = "codevow-worker.mjs"
+
+
+def _npm() -> str:
+    npm = shutil.which("npm")
+    if not npm:
+        raise FileNotFoundError("npm not found on PATH; install Node.js 20+ to test JavaScript SDKs")
+    return npm
+
+
+def prepare_npm(package: str, version: str, source: str, *, config_dir: Path, cache_dir: Path,
+                approved: list[str], log=print) -> Environment:
+    """One node_modules per SDK version. Install scripts are disabled: no package code runs at install."""
+    kind = "npm" if source == "npm" else "local"
+    node = shutil.which("node") or "node"
+    if kind == "local":
+        src = (config_dir / source).resolve()
+        target, identity = str(src), (tree_hash(src) if src.exists() else "")
+    else:
+        target, identity = f"{package}@{version}", f"{package}@{version}"
+    try:
+        runtime = "Node " + subprocess.run([node, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()
+    except OSError:
+        runtime = "Node (not found)"
+    key = hashlib.sha256(json.dumps(["npm", package, version, kind, identity, runtime]).encode()).hexdigest()
+    safe = package.replace("/", "__").replace("@", "")
+    envdir = cache_dir / f"npm-{safe}-{version}-{key[:12]}"
+    env = Environment(version, target, kind, key, str(envdir), runtime=runtime, language="javascript")
+
+    if kind not in approved:
+        env.status, env.error = "not_approved", f"source kind {kind!r} is not in execution.approved_sources"
+        return env
+    if kind == "local" and not identity:
+        env.status, env.error = "missing_source", f"local source {target} does not exist"
+        return env
+    marker = envdir / "codevow-env.json"
+    if marker.exists():
+        cached = Environment(**json.loads(marker.read_text(encoding="utf-8")))
+        if cached.status == "ready":
+            cached.cached = True
+            return cached
+
+    log(f"  preparing environment for {package}@{version} ({kind}) ...")
+    shutil.rmtree(envdir, ignore_errors=True)
+    envdir.mkdir(parents=True)
+    try:
+        npm = _npm()
+        (envdir / "package.json").write_text('{"name": "codevow-env", "private": true}\n', encoding="utf-8")
+        flags = ["--ignore-scripts", "--no-audit", "--no-fund", "--save-exact", "--loglevel=error"]
+        if kind == "local":  # pack first: installing a folder would symlink it instead of copying
+            packed = subprocess.run([npm, "pack", target, "--pack-destination", str(envdir), "--ignore-scripts", "--json"],
+                                    cwd=envdir, capture_output=True, text=True, timeout=300)
+            if packed.returncode != 0:
+                raise RuntimeError(packed.stderr[-4000:])
+            tarball = envdir / json.loads(packed.stdout)[0]["filename"]
+            env.artifact_sha256 = hashlib.sha256(tarball.read_bytes()).hexdigest()
+            target = str(tarball)
+        proc = subprocess.run([npm, "install", *flags, target], cwd=envdir, capture_output=True, text=True, timeout=INSTALL_TIMEOUT)
+        if proc.returncode != 0:
+            raise RuntimeError((proc.stderr or proc.stdout)[-4000:])
+        meta = json.loads((envdir / "node_modules" / package / "package.json").read_text(encoding="utf-8"))
+        if meta.get("version") != version:
+            raise RuntimeError(f"installed {package}@{meta.get('version')}, expected {version}")
+        lock = json.loads((envdir / "package-lock.json").read_text(encoding="utf-8")).get("packages", {})
+        if kind == "npm":
+            env.artifact_sha256 = lock.get(f"node_modules/{package}", {}).get("integrity", "")
+        env.freeze = sorted(f"{k.split('node_modules/')[-1]}@{v.get('version')}" for k, v in lock.items() if k)
+        for f in ("worker.mjs", "load.mjs"):  # resolution of bare imports happens next to these files
+            shutil.copy(NODE_FILES / f, envdir / f"codevow-{f}")
+        env.python = node
+        env.runner = [node]
+        env.status = "ready"
+        marker.write_text(json.dumps(asdict(env), indent=2), encoding="utf-8")
+    except (RuntimeError, OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
+        env.status, env.error = "install_failed", f"{type(e).__name__}: {e}"[-4000:]
+        shutil.rmtree(envdir, ignore_errors=True)
+    return env

@@ -6,7 +6,8 @@ Codevow runs your real SDK versions against schema-valid API responses, finds th
 disagree, shrinks each failure to a small reproducer and writes a regression test for it.
 Verdicts come from observed execution, not from predictions.
 
-> Status: **Phase 6, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
+> Status: **Phase 7 started, alpha.** The local engine and `codevow` CLI work end to end for Python and
+> JavaScript/TypeScript SDKs ([docs/javascript.md](docs/javascript.md)) and
 > OpenAPI/JSON Schema response contracts, with a GitHub Action and a self-hostable team web app
 > (alpha, not deployed anywhere yet): see
 > [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/feature-maturity.md](docs/feature-maturity.md).

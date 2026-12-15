@@ -1,0 +1,28 @@
+# The payment example, with a JavaScript SDK (zod-based) instead of a Python one.
+project: payment-api-js
+
+contract:
+  baseline: ../payment-api/openapi-old.yaml
+  candidate: ../payment-api/openapi-new.yaml
+  operation:
+    path: /payments/{payment_id}
+    method: get
+    status: "200"
+
+adapter: ./adapter.mjs
+
+sdk:
+  language: javascript
+  package: example-payment-sdk-js
+  versions:
+    - version: "1.0.0"
+      source: ./sdk/v1        # local folder (packed, then installed); "npm" installs package@version
+    - version: "2.0.0"
+      source: ./sdk/v2
+
+execution:
+  timeout_seconds: 30
+  max_cases: 200
+  seed: 42
+  repeat_failures: 3
+  approved_sources: [local]

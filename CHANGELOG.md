@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Phase 7.1: JavaScript/TypeScript SDK support (npm environments without install scripts, Node
+  worker, `node:test` regression tests, `examples/js-payment-api`); mock responses carry `raw_body`.
 - Phase 6: deterministic analysis (contract diff, coverage, triggers, grouping, priority), optional
   local-first `codevow explain`, history insights.
 - Fix: uploads no longer include local `file://` paths from pip freeze.

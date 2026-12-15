@@ -131,6 +131,26 @@ Not done in Phase 6:
 - Adapter drafting assistance; historical regression prediction; risk-guided generation experiments.
 - AI inside the web app (explanations are produced on the runner, then uploaded with the results).
 
+## Milestone: Phase 7.1, JavaScript/TypeScript SDKs (2026-12-15)
+
+Started on request before the validation experiment produced demand evidence (the spec puts
+Phase 7 after validation); this item was chosen because it widens the market without enterprise
+customers.
+
+Done:
+- `sdk.language: javascript`: npm or local-folder sources (packed, then installed), one
+  `node_modules` per version, `--ignore-scripts` (tested: postinstall does not run), npm lock
+  integrity and dependency list recorded.
+- Node worker (`node/worker.mjs`, stdlib only): same protocol, SDK module passed to the adapter,
+  network blocked best effort, console output kept off the protocol, timeouts and restarts.
+- `raw_body` in every mock response so SDKs parse the exact JSON text (large integers).
+- JavaScript regression tests as `node:test` files, verified in every environment.
+- `examples/js-payment-api` (zod 4 SDK builds): same regressions as the Python example, plus a real
+  one found by Codevow: zod rejects integer ids above 2^53 - 1 that the contract allows.
+
+Next Phase 7 items (proposed order): OIDC single sign-on, hardened container runner
+(`--network none`, read-only, non-root, resource limits), organization-wide policy defaults.
+
 ## Milestone: validation experiment, technical part (2026-12-15)
 
 Done:

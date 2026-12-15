@@ -28,7 +28,9 @@ def minimal_env() -> dict:
 
 class Worker:
     def __init__(self, python: str, adapter: str, package: str, config: dict | None = None,
-                 timeout: float = 30.0, deny_network: bool = True):
+                 timeout: float = 30.0, deny_network: bool = True, command: list[str] | None = None):
+        # command: full argv that starts a worker (JavaScript environments); default runs worker.py.
+        self.command = command
         self.python, self.adapter, self.package = python, adapter, package
         self.config, self.timeout, self.deny_network = config or {}, timeout, deny_network
         self.proc: subprocess.Popen | None = None
@@ -40,7 +42,7 @@ class Worker:
     def start(self) -> dict:
         self._workdir = tempfile.TemporaryDirectory(prefix="codevow-worker-", ignore_cleanup_errors=True)
         self.proc = subprocess.Popen(
-            [self.python, "-I", WORKER_PATH], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self.command or [self.python, "-I", WORKER_PATH], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, cwd=self._workdir.name, env=minimal_env(),
             text=True, encoding="utf-8", bufsize=1)
         self._lines: queue.Queue = queue.Queue()
