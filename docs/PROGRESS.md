@@ -43,12 +43,33 @@ Done:
 - Fixed: engine `pyproject.toml` referenced a README outside the package, breaking installs.
 - 58 tests, all passing (Windows 11, CPython 3.14.6).
 
+## Milestone: Phase 3, continuous integration (2026-12-15)
+
+Done:
+- `policy.py`: versioned, deterministic release policy (block/review/inconclusive handling,
+  supported versions, exceptions with owner/created/expires/scope/approvers, expired exceptions
+  reported and ignored, `block_new_only` against a baseline run). Replaces `diff.recommend`.
+- `codevow run --baseline RUN_DIR` and `codevow compare OLD NEW [--fail-on-new]`.
+- Exports and report show the policy evaluation; JUnit fails exactly the findings the policy blocks.
+- Composite GitHub Action (`action.yml`): SHA-pinned actions, env-only input passing, venv cache,
+  job summary, artifact, optional SARIF upload, exit code as the gate.
+- Example PR workflow (base branch run + PR run) in `integrations/github/examples/`.
+- Codevow's own CI: tests on Ubuntu + Windows × Python 3.12 + 3.14, benchmark, Action self-test on
+  the payment example (must block), pip-audit of runtime dependencies.
+- `CODEVOW_CACHE_DIR` environment variable.
+- 79 tests passing locally (Windows 11, CPython 3.14.6). CI results on GitHub: see the Actions tab.
+
 ## Backlog (next, in order)
 
-Phase 3 (CI):
-1. GitHub Action wrapping `codevow run` + `export`, uploading SARIF and the report artifact.
-2. Policy engine: exceptions with owner, scope and expiry; expired exceptions never suppress.
-3. Baseline comparison against a stored run of the default branch.
+Phase 4 (full-stack application): FastAPI control plane, auth, organizations, runner registration,
+result ingestion, dashboard, compatibility matrix, finding explorer, release history.
+
+Not done in Phase 3:
+- GitHub App (PR comments, check runs); the Action uses the job summary instead.
+- GitLab / generic CI templates (the CLI + exit codes work anywhere; no template yet).
+- Branch protection on `main`, secret scanning, Dependabot: repository settings for the owner.
+- Release workflow (versioned artifacts, SBOM, PyPI publishing) - needs approval to publish.
+- Lint/format/type-check gates (ruff, mypy) not yet set up.
 
 Carried over (not done in Phase 2):
 - Robustness mode (invalid inputs), reported separately.

@@ -1,0 +1,52 @@
+# Example: copy to .github/workflows/codevow.yml in YOUR repository.
+#
+# On every pull request that touches the API contract or SDK, runs Codevow twice:
+#   1. on the base branch (baseline run, never fails the job),
+#   2. on the pull request, comparing with run 1.
+# With `policy.block_new_only: true` in codevow.yaml, only regressions the PR introduces block it.
+#
+# Security: `pull_request` (not `pull_request_target`) runs PR code with a read-only token and no
+# secrets. Codevow executes your SDK code; never run this on `pull_request_target`.
+name: Codevow
+
+on:
+  pull_request:
+    paths:
+      - "openapi/**"
+      - "sdk/**"
+      - "codevow.yaml"
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # only needed for upload-sarif; remove both if you do not use it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Baseline (base branch)
+        uses: sage0fsixpath/codevow@main   # pin to a release tag or commit SHA once one exists
+        with:
+          config: base/codevow.yaml
+          output-dir: codevow-base
+          fail-on-policy: "false"
+          upload-artifact: "false"
+
+      - name: Pull request
+        uses: sage0fsixpath/codevow@main
+        with:
+          config: codevow.yaml
+          baseline-run: codevow-base
+          upload-sarif: "true"

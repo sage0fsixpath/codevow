@@ -136,13 +136,3 @@ def classify(op: str, versions: list[str], env_status: dict[str, str], cases: li
         findings.append(f)
     return findings
 
-
-def recommend(findings: list[Finding], policy: dict) -> str:
-    kinds = {f.classification for f in findings}
-    if "confirmed_regression" in kinds and policy.get("block_confirmed_regressions", True):
-        return "block"
-    if kinds & {"environment_failure", "inconclusive", "flaky"}:
-        return "insufficient_evidence"
-    if kinds & {"confirmed_regression", "potential_behavioral_difference", "existing_baseline_failure"}:
-        return "review_required"
-    return "safe_under_tested_conditions"

@@ -16,7 +16,10 @@
 | Secret redaction in diagnostics | Alpha |
 | Seeded-defect benchmark | Alpha |
 | Robustness (invalid input) testing | Planned |
-| GitHub Actions integration, release policies | Planned |
+| Release policy engine (exceptions, expiry, supported versions, baseline) | Alpha |
+| Baseline comparison (`--baseline`, `compare`) | Alpha |
+| GitHub Action (composite) | Alpha |
+| GitHub App (PR comments, checks), GitLab templates | Planned |
 | Web app, auth, organizations, runners | Planned |
 | AI explanations | Planned |
 | Other languages (JS/TS, Go, Java, ...) | Planned |

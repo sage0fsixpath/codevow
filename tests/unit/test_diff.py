@@ -1,4 +1,11 @@
-from codevow.diff import classify, observation_diff, recommend
+from datetime import date
+
+from codevow.diff import classify, observation_diff
+from codevow.policy import evaluate
+
+
+def recommend(findings, policy):
+    return evaluate(findings, policy, date(2026, 1, 1))["decision"]
 from codevow.generate import Case
 
 OK = lambda **obs: {"kind": "ok", "observations": obs}  # noqa: E731

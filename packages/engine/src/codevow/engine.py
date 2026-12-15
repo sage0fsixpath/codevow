@@ -2,16 +2,18 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import yaml
 
 from . import __version__
 from .contracts import ContractError, load_contract
-from .diff import Finding, classify, observation_diff, recommend
+from .diff import Finding, classify, observation_diff
+from . import policy as release_policy
 from .environments import prepare
 from .execution import Worker, WorkerError
 from .generate import canonical, fixed_cases, generate_cases
@@ -87,6 +89,10 @@ def load_config(path: str | Path) -> dict:
         raise ConfigError(f"{path}: execution.approved_sources may contain only 'local' and 'pypi'")
     cfg["comparison"] = cfg.get("comparison") or {}
     cfg["policy"] = cfg.get("policy") or {}
+    try:
+        release_policy.validate(cfg["policy"])
+    except ValueError as e:
+        raise ConfigError(f"{path}: {e}") from None
     cfg["_path"], cfg["_dir"] = str(path), path.parent
     return cfg
 
@@ -96,9 +102,12 @@ def _response(status: str, body) -> dict:
 
 
 def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
-        replay_of: dict | None = None) -> tuple[dict, int]:
+        replay_of: dict | None = None, baseline: dict | None = None,
+        today: date | None = None) -> tuple[dict, int]:
     """replay_of: a previous results.json. Its cases and reduced responses are re-executed instead of
-    generating new ones, and findings are compared to the previous run (resolved / persisting / new)."""
+    generating new ones, and findings are compared to the previous run (resolved / persisting / new).
+    baseline: a results.json from the base branch; with policy.block_new_only, regressions it already
+    had do not block. today: date used for exception expiry (tests)."""
     cfg = load_config(config_path)
     base = cfg["_dir"]
     ex, comparison, policy = cfg["execution"], cfg["comparison"], cfg["policy"]
@@ -138,7 +147,7 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
     envs, workers = [], {}
     for v in cfg["sdk"]["versions"]:
         env = prepare(package, v["version"], str(v["source"]), config_dir=base,
-                      cache_dir=(base / ex.get("cache_dir", ".codevow/envs")).resolve(), approved=ex["approved_sources"],
+                      cache_dir=(base / (ex.get("cache_dir") or os.environ.get("CODEVOW_CACHE_DIR") or ".codevow/envs")).resolve(), approved=ex["approved_sources"],
                       base_python=ex.get("python"), log=log)
         if env.status == "ready":
             w = Worker(env.python, adapter, package, cfg.get("adapter_config"), timeout=ex["timeout_seconds"])
@@ -206,13 +215,19 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
         for w in workers.values():
             w.close()
 
-    rec = recommend(findings, policy)
+    baseline_ids = {f["id"] for f in baseline["findings"]} if baseline is not None else None
+    evaluation = release_policy.evaluate(findings, policy, today or datetime.now(timezone.utc).date(), baseline_ids)
+    rec = evaluation["decision"]
     results = _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outcomes, findings, rec, workers)
+    results["policy_evaluation"] = evaluation
+    for f in evaluation["exceptions_expired"]:
+        log(f"  WARNING: exception for {f['finding']} (owner {f['owner']}) expired {f['expired']}; it no longer applies")
+    if baseline is not None:
+        results["baseline_comparison"] = {"of": baseline["run_id"],
+                                          **release_policy.compare(baseline["findings"], [f.id for f in findings])}
     if replay_of is not None:
-        old, new = {f["id"]: f for f in replay_of["findings"]}, {f.id for f in findings}
         results["replay"] = {"of": replay_of["run_id"],
-                             "resolved": sorted(set(old) - new), "persisting": sorted(set(old) & new),
-                             "new": sorted(new - set(old))}
+                             **release_policy.compare(replay_of["findings"], [f.id for f in findings])}
         log(f"  replay vs {replay_of['run_id']}: {len(results['replay']['resolved'])} resolved, "
             f"{len(results['replay']['persisting'])} persisting, {len(results['replay']['new'])} new")
     if cfg.get("redaction", True):

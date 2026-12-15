@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Phase 3: release policy engine with expiring exceptions, `--baseline` and `compare`, GitHub
+  Action, CI for Codevow (tests on Linux + Windows, benchmark, Action self-test, pip-audit).
 - Phase 2: `codevow` CLI, replay, JUnit/Markdown/SARIF export, strict config, redaction,
   seeded-defect benchmark (13 scenarios).
 - Fix: failed environments are no longer used as a passing reference when classifying.

@@ -6,8 +6,8 @@ Codevow runs your real SDK versions against schema-valid API responses, finds th
 disagree, shrinks each failure to a small reproducer and writes a regression test for it.
 Verdicts come from observed execution, not from predictions.
 
-> Status: **Phase 2, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
-> OpenAPI/JSON Schema response contracts. There is no CI integration or web app yet: see
+> Status: **Phase 3, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
+> OpenAPI/JSON Schema response contracts, with a GitHub Action. There is no web app yet: see
 > [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/feature-maturity.md](docs/feature-maturity.md).
 
 ## Five-minute example
@@ -49,8 +49,9 @@ Runs are deterministic: the same seed gives the same cases, finding IDs and redu
 | `codevow init [DIR]` | Write a starter `codevow.yaml` and adapter template |
 | `codevow doctor [CONFIG]` | Check Python, venv, pip, dependencies, disk, and optionally a config |
 | `codevow validate CONFIG` | Check config and contracts, preview generated cases; executes no SDK code |
-| `codevow run CONFIG [--json] [--quiet] [--out DIR]` | Full run: generate, execute, classify, reduce, report |
+| `codevow run CONFIG [--json] [--quiet] [--out DIR] [--baseline RUN_DIR]` | Full run: generate, execute, classify, reduce, report |
 | `codevow replay RUN_DIR [--config CONFIG]` | Re-execute a stored run's cases and reduced responses (e.g. after a fix); reports resolved / persisting / new findings |
+| `codevow compare OLD_DIR NEW_DIR [--fail-on-new]` | Compare two runs by stable finding ID (new / resolved / persisting) |
 | `codevow report RUN_DIR` | Re-render `report.html` from `results.json` |
 | `codevow export RUN_DIR [-f junit\|markdown\|sarif\|all]` | JUnit XML for CI, Markdown for PR comments, SARIF for code scanning |
 | `codevow benchmark [MANIFEST]` | Run the seeded-defect benchmark ([benchmarks/README.md](benchmarks/README.md)) |
@@ -60,6 +61,37 @@ Runs are deterministic: the same seed gives the same cases, finding IDs and redu
 strict: unknown keys are rejected so typos do not silently change a run. Error messages, tracebacks
 and install logs are redacted for common secret formats before anything is written
 (`redaction: false` turns this off); response bodies are evidence and are never altered.
+
+## Release policy
+
+`policy:` in `codevow.yaml` turns findings into a decision. It is versioned (`policy_version` in
+results) and deterministic: same findings, policy and date give the same decision.
+
+```yaml
+policy:
+  block_confirmed_regressions: true   # default
+  inconclusive_result: error          # error (exit 3) | review (exit 0) | block (exit 1)
+  supported_versions: ["2.0.0"]       # findings in other versions are recorded, never block
+  block_new_only: false               # with --baseline: regressions already on the base branch only need review
+  expected_differences:               # declared behaviour changes -> "intentional change"
+    - {sdk_version: "2.0.0", observation: description, reason: "2.0 strips whitespace"}
+  exceptions:                         # temporary waivers for specific findings
+    - finding: CV-05C31C27
+      sdk_version: "1.0.0"            # optional scope
+      reason: "1.0 is sunset; customers migrated by end of January"
+      owner: alice
+      created: 2026-12-15
+      expires: 2027-01-31             # after this date the exception is ignored and the finding blocks again
+      approved_by: [bob]              # optional
+```
+
+Every applied and every expired exception is listed in the report, the Markdown summary and
+`results.json`. An expired exception never silently suppresses a finding.
+
+## CI
+
+GitHub Actions: see [docs/github-actions.md](docs/github-actions.md). Any other CI: run
+`codevow run` then `codevow export`; use the exit code.
 
 ## Exit codes
 

@@ -106,3 +106,75 @@ def test_benchmark_suite_passes(tmp_path):
     assert res.exit_code == 0, res.output
     totals = json.loads(res.stdout)["totals"]
     assert totals["matched"] == totals["expected"] and totals["unexpected"] == 0
+
+
+def _example_config(tmp_path, policy):
+    cfg = yaml.safe_load((EXAMPLE / "codevow.yaml").read_text())
+    for k in ("baseline", "candidate"):
+        cfg["contract"][k] = str(EXAMPLE / cfg["contract"][k])
+    cfg["adapter"] = str(EXAMPLE / "adapter.py")
+    for v in cfg["sdk"]["versions"]:
+        v["source"] = str(EXAMPLE / v["source"])
+    cfg["execution"]["cache_dir"] = str(EXAMPLE / ".codevow" / "envs")
+    cfg["policy"] = policy
+    p = tmp_path / "codevow.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    return p
+
+
+def _json_run(args):
+    res = cli.invoke(app, args + ["--json", "--quiet"])
+    return res.exit_code, json.loads(res.stdout)
+
+
+def test_policy_exceptions_and_supported_versions(run_dir, tmp_path):
+    ids = [f["id"] for f in json.loads((run_dir / "results.json").read_text(encoding="utf-8"))["findings"]
+           if f["classification"] == "confirmed_regression"]
+    excs = [{"finding": i, "reason": "1.0 sunset", "owner": "alice", "created": "2026-12-01", "expires": "2099-01-01"}
+            for i in ids]
+    p = _example_config(tmp_path, {"exceptions": excs, "expected_differences": [
+        {"sdk_version": "2.0.0", "observation": k, "reason": "strip on purpose"} for k in ("description", "payment_id")]})
+    code, out = _json_run(["run", str(p), "--out", str(tmp_path / "a")])
+    assert (code, out["recommendation"]) == (0, "safe_under_tested_conditions")
+    assert len(out["policy_evaluation"]["exceptions_applied"]) == len(ids)
+
+    # Expired exceptions stop applying: back to block.
+    for e in excs:
+        e["expires"] = "2026-12-02"
+    p = _example_config(tmp_path, {"exceptions": excs})
+    code, out = _json_run(["run", str(p), "--out", str(tmp_path / "b")])
+    assert code == 1 and len(out["policy_evaluation"]["exceptions_expired"]) == len(ids)
+    assert "expired" in (tmp_path / "b" / "report.html").read_text(encoding="utf-8")
+
+    # Only 2.0.0 supported: 1.0.0 regressions do not block.
+    p = _example_config(tmp_path, {"supported_versions": ["2.0.0"]})
+    code, out = _json_run(["run", str(p), "--out", str(tmp_path / "c")])
+    assert (code, out["recommendation"]) == (0, "review_required")
+
+
+def test_bad_exception_is_a_config_error(tmp_path):
+    p = _example_config(tmp_path, {"exceptions": [{"finding": "CV-1", "reason": "x"}]})
+    res = cli.invoke(app, ["validate", str(p)])
+    assert res.exit_code == 2 and "owner" in res.output
+
+
+def test_baseline_block_new_only(run_dir, tmp_path):
+    p = _example_config(tmp_path, {"block_new_only": True})
+    code, out = _json_run(["run", str(p), "--out", str(tmp_path / "pr"), "--baseline", str(run_dir)])
+    assert code == 0 and out["recommendation"] == "review_required"
+    assert out["baseline_comparison"]["new"] == [] and out["baseline_comparison"]["persisting"]
+    assert out["policy_evaluation"]["known_in_baseline"]
+    assert cli.invoke(app, ["export", str(tmp_path / "pr"), "-f", "junit"]).exit_code == 0
+    assert ET.parse(tmp_path / "pr" / "junit.xml").getroot().get("failures") == "0"
+
+
+def test_compare_command(run_dir, tmp_path):
+    p = _example_config(tmp_path, {})
+    cfg = yaml.safe_load(p.read_text())
+    cfg["sdk"]["versions"] = cfg["sdk"]["versions"][1:]
+    p.write_text(yaml.safe_dump(cfg))
+    assert cli.invoke(app, ["run", str(p), "--out", str(tmp_path / "only2"), "--quiet"]).exit_code == 0
+    res = cli.invoke(app, ["compare", str(run_dir), str(tmp_path / "only2"), "--fail-on-new"])
+    assert res.exit_code == 0 and "resolved" in res.stdout
+    res = cli.invoke(app, ["compare", str(tmp_path / "only2"), str(run_dir), "--fail-on-new"])
+    assert res.exit_code == 1

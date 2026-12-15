@@ -52,10 +52,11 @@ def _summary(r: dict) -> None:
                                       f"({r['recommendation'].replace('_', ' ')})")
 
 
-def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, replay_of: dict | None = None):
+def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, replay_of: dict | None = None,
+             baseline: dict | None = None):
     log = (lambda *a: None) if quiet else (lambda *a: err.print(*a))
     try:
-        results, code = run(config, out_dir, log=log, replay_of=replay_of)
+        results, code = run(config, out_dir, log=log, replay_of=replay_of, baseline=baseline)
     except ConfigError as e:
         err.print(f"codevow: invalid configuration: {e}")
         raise typer.Exit(EXIT_CONFIG)
@@ -63,7 +64,7 @@ def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, 
         err.print("codevow: cancelled; workers stopped, no results written.")
         raise typer.Exit(EXIT_CANCELLED)
     if as_json:
-        keys = ("run_id", "recommendation", "summary", "artifacts", "replay")
+        keys = ("run_id", "recommendation", "summary", "artifacts", "replay", "baseline_comparison", "policy_evaluation")
         out.print_json(json.dumps({k: results[k] for k in keys if k in results} | {"findings": [
             {k: f[k] for k in ("id", "classification", "severity", "sdk_version", "signature", "reproducible",
                                "reduced", "regression_test")} for f in results["findings"]]}))
@@ -77,9 +78,11 @@ def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, 
 def run_cmd(config: Config,
             out_dir: Annotated[Optional[Path], typer.Option("--out", help="Output dir (default .codevow/runs/<id>)")] = None,
             as_json: Annotated[bool, typer.Option("--json", help="Machine-readable summary on stdout")] = False,
-            quiet: Annotated[bool, typer.Option("--quiet", "-q", help="No progress output")] = False):
+            quiet: Annotated[bool, typer.Option("--quiet", "-q", help="No progress output")] = False,
+            baseline: Annotated[Optional[Path], typer.Option(
+                help="Run dir from the base branch; enables policy.block_new_only", exists=True, file_okay=False)] = None):
     """Generate cases, execute every SDK version, classify, minimize and report."""
-    _execute(config, out_dir, as_json, quiet)
+    _execute(config, out_dir, as_json, quiet, baseline=_load_results(baseline) if baseline else None)
 
 
 @app.command()
@@ -95,6 +98,25 @@ def replay(run_dir: RunDir,
         err.print(f"codevow: config {config} not found; pass --config")
         raise typer.Exit(EXIT_CONFIG)
     _execute(config, out_dir, as_json, quiet, replay_of=previous)
+
+
+@app.command()
+def compare(old: RunDir, new: RunDir,
+            fail_on_new: Annotated[bool, typer.Option(help="Exit 1 if NEW has findings OLD did not")] = False):
+    """Compare the findings of two runs (e.g. base branch vs pull request) by stable finding ID."""
+    from .policy import compare as compare_findings
+    a, b = _load_results(old), _load_results(new)
+    diff = compare_findings(a["findings"], [f["id"] for f in b["findings"]])
+    by_id = {f["id"]: f for f in a["findings"] + b["findings"]}
+    t = Table("Status", "Finding", "Classification", "SDK", "Signature", title=f"{a['run_id']} -> {b['run_id']}",
+              title_justify="left")
+    for status in ("new", "resolved", "persisting"):
+        for fid in diff[status]:
+            f = by_id[fid]
+            t.add_row(status, fid, f["classification"].replace("_", " "), f["sdk_version"], f["signature"])
+    out.print(t)
+    out.print(f"{len(diff['new'])} new, {len(diff['resolved'])} resolved, {len(diff['persisting'])} persisting")
+    raise typer.Exit(EXIT_POLICY if fail_on_new and diff["new"] else EXIT_OK)
 
 
 @app.command()

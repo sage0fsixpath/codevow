@@ -58,6 +58,28 @@ def render(results: dict) -> str:
                f"{_e(r['summary']['executions'])} executions including repeats and reduction. Evidence below comes from actual SDK execution; "
                "recommendations are derived from it by fixed rules.</p>")
 
+    ev = r.get("policy_evaluation")
+    if ev:
+        out.append(f"<h2>Release policy evaluation</h2><p>Policy v{_e(ev['policy_version'])}, evaluated "
+                   f"{_e(ev['evaluated_on'])}: <strong>{_e(ev['decision'].replace('_', ' '))}</strong></p><ul>")
+        for key, label in (("blocking", "Blocking"), ("review", "Needs review"), ("inconclusive", "Inconclusive"),
+                           ("unsupported_versions", "Ignored: version not supported"),
+                           ("known_in_baseline", "Already present on the baseline run")):
+            if ev[key]:
+                out.append(f"<li>{label}: {_e(', '.join(ev[key]))}</li>")
+        for x in ev["exceptions_applied"]:
+            out.append(f"<li>Exception applied to {_e(x['finding'])}: {_e(x['reason'])} (owner {_e(x['owner'])}, "
+                       f"expires {_e(x['expires'])})</li>")
+        for x in ev["exceptions_expired"]:
+            out.append(f"<li class=FAIL>Expired exception for {_e(x['finding'])} (owner {_e(x['owner'])}, "
+                       f"expired {_e(x['expired'])}) no longer applies</li>")
+        out.append("</ul>")
+    for key, label in (("baseline_comparison", "Compared with baseline run"), ("replay", "Replay of run")):
+        c = r.get(key)
+        if c:
+            out.append(f"<p>{label} {_e(c['of'])}: {len(c['new'])} new, {len(c['resolved'])} resolved, "
+                       f"{len(c['persisting'])} persisting.</p>")
+
     out.append("<h2>Environments</h2><table><tr><th>SDK version</th><th>Status</th><th>Runtime</th>"
                "<th>Source</th><th>Artifact sha256</th><th>Dependencies</th></tr>")
     for env in r["environments"]:

@@ -21,8 +21,11 @@ def _title(f: dict, package: str) -> str:
 
 def to_junit(r: dict) -> str:
     findings = r["findings"]
+    # Fail exactly what the release policy blocks (exceptions, unsupported versions already applied).
+    blocking = set(r["policy_evaluation"]["blocking"]) if "policy_evaluation" in r else {
+        f["id"] for f in findings if f["classification"] in FAILURE}
     suite = ET.Element("testsuite", name=f"codevow.{r['project']}", tests=str(len(findings) + len(r["environments"])),
-                       failures=str(sum(f["classification"] in FAILURE for f in findings)),
+                       failures=str(len(blocking)),
                        errors=str(sum(f["classification"] in ERROR for f in findings)))
     for env in r["environments"]:
         mine = [f for f in findings if f["sdk_version"] == env["sdk_version"]]
@@ -32,7 +35,7 @@ def to_junit(r: dict) -> str:
         tc = ET.SubElement(suite, "testcase", classname=f"codevow.{r['package']}.{f['sdk_version']}",
                            name=_title(f, r["package"]))
         body = f["explanation"] + "\n\nReduced response:\n" + json.dumps(f.get("reduced"), indent=2)
-        if f["classification"] in FAILURE:
+        if f["id"] in blocking:
             ET.SubElement(tc, "failure", message=f["signature"], type=f["classification"]).text = body
         elif f["classification"] in ERROR:
             ET.SubElement(tc, "error", message=f["signature"], type=f["classification"]).text = body
@@ -51,10 +54,19 @@ def to_markdown(r: dict) -> str:
     lines = [f"## Codevow: {_cell(r['project'])}", "",
              f"**Recommendation: {rec}** · {r['summary']['cases']} cases · {len(r['environments'])} SDK versions · "
              f"run `{r['run_id']}` · seed {r['seed']}", ""]
-    if r.get("replay"):
-        rp = r["replay"]
-        lines += [f"Replay of `{rp['of']}`: {len(rp['resolved'])} resolved, {len(rp['persisting'])} persisting, "
-                  f"{len(rp['new'])} new.", ""]
+    for key, label in (("replay", "Replay of"), ("baseline_comparison", "Compared with baseline run")):
+        if r.get(key):
+            c = r[key]
+            lines += [f"{label} `{c['of']}`: {len(c['new'])} new, {len(c['resolved'])} resolved, "
+                      f"{len(c['persisting'])} persisting.", ""]
+    ev = r.get("policy_evaluation")
+    if ev:
+        lines += [f"- {_cell(x['finding'])}: exception by {_cell(x['owner'])} until {x['expires']}: {_cell(x['reason'])}"
+                  for x in ev["exceptions_applied"]]
+        lines += [f"- **{_cell(x['finding'])}: exception by {_cell(x['owner'])} expired {x['expired']}; it no longer applies**"
+                  for x in ev["exceptions_expired"]]
+        if ev["exceptions_applied"] or ev["exceptions_expired"]:
+            lines.append("")
     if not r["findings"]:
         lines += ["No findings under the tested conditions.", ""]
     else:

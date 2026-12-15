@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.12", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --disable-pip-version-check -e "packages/engine[dev]"
+      - run: python -m pytest -q
+
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check -e packages/engine
+      - run: codevow benchmark benchmarks/manifest.yaml
+
+  # Dogfood the GitHub Action on the payment example: the policy must block (known regressions).
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: codevow
+        uses: ./
+        with:
+          config: examples/payment-api/codevow.yaml
+          fail-on-policy: "false"
+          artifact-name: codevow-payment-example
+      - name: Expect a policy block
+        env:
+          DECISION: ${{ steps.codevow.outputs.decision }}
+          CODE: ${{ steps.codevow.outputs.exit-code }}
+          DIR: ${{ steps.codevow.outputs.results-dir }}
+        run: |
+          test "$DECISION" = block && test "$CODE" = 1
+          test -f "$DIR/junit.xml" && test -f "$DIR/codevow.sarif" && test -f "$DIR/report.html"
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check pip-audit==2.10.1
+      - name: Audit pinned runtime dependencies for known vulnerabilities
+        run: |
+          python - <<'EOF' > requirements-audit.txt
+          import tomllib
+          print("\n".join(tomllib.load(open("packages/engine/pyproject.toml", "rb"))["project"]["dependencies"]))
+          EOF
+          pip-audit --requirement requirements-audit.txt
