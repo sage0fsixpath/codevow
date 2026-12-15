@@ -1,0 +1,4 @@
+# Workspace-level tool configuration only. Packages live in packages/*/pyproject.toml.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: builds real SDK virtual environments (slow on first run, needs PyPI or a pip cache)"]

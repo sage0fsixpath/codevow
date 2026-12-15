@@ -1,0 +1,45 @@
+openapi: 3.0.3
+info:
+  title: Example Payments API (synthetic)
+  version: "2025-01-01"
+paths:
+  /payments/{payment_id}:
+    get:
+      operationId: retrievePayment
+      parameters:
+        - name: payment_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+components:
+  schemas:
+    Payment:
+      type: object
+      required: [payment_id, amount, status]
+      properties:
+        payment_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: "1001"
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          example: 500
+        currency:
+          type: string
+          enum: [usd, eur, bdt]
+        status:
+          type: string
+          enum: [success, pending, failed]
+        description:
+          type: string
+          nullable: true
+          maxLength: 200

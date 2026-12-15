@@ -1,0 +1,281 @@
+"""One compatibility run: config → contracts → cases → environments → execution → findings → report."""
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import asdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+from . import __version__
+from .contracts import ContractError, load_contract
+from .diff import Finding, classify, observation_diff, recommend
+from .environments import prepare
+from .execution import Worker, WorkerError
+from .generate import canonical, generate_cases
+from .minimize import minimize
+from .regression import run_test, write_test
+from .report import render
+
+EXIT_OK, EXIT_POLICY, EXIT_CONFIG, EXIT_INCONCLUSIVE = 0, 1, 2, 3
+
+LIMITATIONS = [
+    "A clean run means no incompatibility was observed for the generated cases; it is not a guarantee.",
+    "Cases are generated from the response schema only; request serialization is not tested yet.",
+    "Constraints listed under 'Not targeted by generator' are validated, but no values are crafted for them.",
+    "SDK code runs in a separate interpreter with a minimal environment and a best-effort socket guard. "
+    "That is dependency isolation, not a security sandbox.",
+    "Reduced responses are the smallest found within the reduction budget, not proven minimal.",
+]
+
+
+class ConfigError(ValueError):
+    pass
+
+
+def load_config(path: str | Path) -> dict:
+    path = Path(path).resolve()
+    try:
+        cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError) as e:
+        raise ConfigError(f"cannot read {path}: {e}") from None
+    if not isinstance(cfg, dict):
+        raise ConfigError(f"{path}: expected a mapping")
+
+    def need(d, key, where):
+        if not isinstance(d, dict) or key not in d or d[key] in (None, ""):
+            raise ConfigError(f"{path}: missing required key {where}{key}")
+        return d[key]
+
+    need(cfg, "project", "")
+    contract, sdk = need(cfg, "contract", ""), need(cfg, "sdk", "")
+    need(contract, "baseline", "contract."), need(contract, "candidate", "contract.")
+    need(cfg, "adapter", ""), need(sdk, "package", "sdk.")
+    versions = need(sdk, "versions", "sdk.")
+    if not isinstance(versions, list) or not versions:
+        raise ConfigError(f"{path}: sdk.versions must be a non-empty list")
+    for i, v in enumerate(versions):
+        if not isinstance(v, dict) or "version" not in v or "source" not in v:
+            raise ConfigError(f"{path}: sdk.versions[{i}] needs 'version' and 'source'")
+        v["version"] = str(v["version"])
+    if len({v["version"] for v in versions}) != len(versions):
+        raise ConfigError(f"{path}: duplicate SDK versions")
+
+    ex = cfg.setdefault("execution", {}) or {}
+    cfg["execution"] = ex
+    for key, default, lo, hi in (("timeout_seconds", 30, 1, 3600), ("max_cases", 200, 1, 10_000),
+                                 ("seed", 0, -(2**63), 2**63), ("repeat_failures", 3, 1, 20),
+                                 ("reduction_budget", 300, 0, 10_000)):
+        val = ex.setdefault(key, default)
+        if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
+            raise ConfigError(f"{path}: execution.{key} must be an integer in [{lo}, {hi}]")
+    approved = ex.setdefault("approved_sources", [])
+    if not isinstance(approved, list) or set(approved) - {"local", "pypi"}:
+        raise ConfigError(f"{path}: execution.approved_sources may contain only 'local' and 'pypi'")
+    cfg["comparison"] = cfg.get("comparison") or {}
+    cfg["policy"] = cfg.get("policy") or {}
+    cfg["_path"], cfg["_dir"] = str(path), path.parent
+    return cfg
+
+
+def _response(status: str, body) -> dict:
+    return {"status": int(status), "headers": {"content-type": "application/json"}, "body": body}
+
+
+def run(config_path: str | Path, out_dir: str | Path | None = None, log=print) -> tuple[dict, int]:
+    cfg = load_config(config_path)
+    base = cfg["_dir"]
+    ex, comparison, policy = cfg["execution"], cfg["comparison"], cfg["policy"]
+    op = cfg["contract"].get("operation")
+    status = str((op or {}).get("status", "200"))
+    op_label = f"{op['method'].upper()} {op['path']} {status}" if op else "json-schema"
+    package = cfg["sdk"]["package"]
+    versions = [v["version"] for v in cfg["sdk"]["versions"]]
+    adapter = str((base / cfg["adapter"]).resolve())
+    if not Path(adapter).is_file():
+        raise ConfigError(f"adapter {adapter} does not exist")
+
+    started = datetime.now(timezone.utc)
+    run_id = started.strftime("%Y%m%dT%H%M%SZ") + f"-s{ex['seed']}"
+    out = Path(out_dir) if out_dir else base / ".codevow" / "runs" / run_id
+    out.mkdir(parents=True, exist_ok=True)
+
+    log(f"codevow {__version__} | {cfg['project']} | {op_label}")
+    try:
+        contracts = {role: load_contract(base / cfg["contract"][role], op) for role in ("baseline", "candidate")}
+    except ContractError as e:
+        raise ConfigError(str(e)) from None
+    for role, c in contracts.items():
+        log(f"  {role}: {c.kind}, {len(c.unsupported)} construct(s) not targeted by generator")
+
+    gen = generate_cases(contracts, ex["seed"], ex["max_cases"])
+    diff_cases = sum(c.contract_difference for c in gen.cases)
+    log(f"  generated {len(gen.cases)} schema-valid cases ({diff_cases} only valid under candidate), "
+        f"{gen.invalid_filtered} invalid values discarded")
+
+    envs, workers = [], {}
+    for v in cfg["sdk"]["versions"]:
+        env = prepare(package, v["version"], str(v["source"]), config_dir=base,
+                      cache_dir=(base / ex.get("cache_dir", ".codevow/envs")).resolve(), approved=ex["approved_sources"],
+                      base_python=ex.get("python"), log=log)
+        if env.status == "ready":
+            w = Worker(env.python, adapter, package, cfg.get("adapter_config"), timeout=ex["timeout_seconds"])
+            try:
+                ready = w.start()
+                if ready["package_version"] != env.sdk_version:
+                    env.status = "version_mismatch"
+                    env.error = f"configured {env.sdk_version}, installed {ready['package_version']}"
+                    w.close()
+                else:
+                    workers[env.sdk_version] = w
+            except WorkerError as e:
+                env.status, env.error = "adapter_failed", str(e)
+        log(f"  {package}=={env.sdk_version}: {env.status}{' (cached)' if env.cached else ''}")
+        envs.append(env)
+    env_status = {e.sdk_version: e.status for e in envs}
+
+    try:
+        t0 = time.perf_counter()
+        outcomes = {v: {c.id: w.run(_response(status, c.body)) for c in gen.cases} for v, w in workers.items()}
+        log(f"  executed {sum(map(len, outcomes.values()))} cases in {time.perf_counter() - t0:.1f}s")
+
+        findings = classify(op_label, versions, env_status, gen.cases, outcomes, comparison, policy)
+        by_id = {c.id: c for c in gen.cases}
+        validators = {role: c.validator() for role, c in contracts.items()}
+        ref_version = next((v for v in versions if v in workers), None)
+        tol, ignore = comparison.get("float_tolerance", 0) or 0, comparison.get("ignore_paths") or []
+
+        for f in findings:
+            if f.classification in ("environment_failure", "inconclusive"):
+                f.explanation = _explain(f, package, outcomes, by_id)
+                continue
+            case = by_id[f.representative]
+            w = workers[f.sdk_version]
+            if f.observation_key:
+                ref_w = workers[ref_version]
+
+                def fails(body, f=f, w=w, ref_w=ref_w, fresh=False):
+                    a, b = ref_w.run(_response(status, body), fresh), w.run(_response(status, body), fresh)
+                    return (a["kind"] == b["kind"] == "ok"
+                            and f.observation_key in observation_diff(a["observations"], b["observations"], tol, ignore))
+                f.repeat_signatures = [f.signature if fails(case.body, fresh=True) else "no-difference"
+                                       for _ in range(ex["repeat_failures"])]
+            else:
+                def fails(body, f=f, w=w, fresh=False):
+                    r = w.run(_response(status, body), fresh)
+                    return r["kind"] == "error" and r["error"]["signature"] == f.signature
+                f.repeat_signatures = [(r["error"]["signature"] if r["kind"] != "ok" else "ok")
+                                       for r in (w.run(_response(status, case.body), fresh=True)
+                                                 for _ in range(ex["repeat_failures"]))]
+            f.reproducible = all(s == f.signature for s in f.repeat_signatures)
+            if not f.reproducible and f.classification != "intentional_change":
+                f.classification, f.severity = "flaky", "medium"
+
+            role = "candidate" if case.valid_under.get("candidate") else "baseline"
+            if f.reproducible:
+                red = minimize(case.body, fails, validators[role].is_valid, budget=ex["reduction_budget"])
+                f.reduced = red.reduced
+                f.reduction = {"steps": red.steps, "executions": red.executions,
+                               "budget_exhausted": red.budget_exhausted, "valid_under": role}
+                f.reduced_outcomes = {v: w2.run(_response(status, f.reduced)) for v, w2 in workers.items()}
+                _regression(f, out, package, adapter, cfg, run_id, ex["seed"], workers, envs, ref_version, ignore)
+            f.explanation = _explain(f, package, outcomes, by_id)
+    finally:
+        for w in workers.values():
+            w.close()
+
+    rec = recommend(findings, policy)
+    results = _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outcomes, findings, rec, workers)
+    (out / "results.json").write_text(json.dumps(results, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    (out / "report.html").write_text(render(results), encoding="utf-8")
+    results["artifacts"] = {"dir": str(out), "report": str(out / "report.html"), "results": str(out / "results.json")}
+    log(f"  recommendation: {rec}  |  report: {out / 'report.html'}")
+    code = {"block": EXIT_POLICY, "insufficient_evidence": EXIT_INCONCLUSIVE}.get(rec, EXIT_OK)
+    return results, code
+
+
+def _regression(f: Finding, out, package, adapter, cfg, run_id, seed, workers, envs, ref_version, ignore):
+    ro = f.reduced_outcomes
+    if f.observation_key:
+        expected = ro[ref_version].get("observations")
+        failing = [f.sdk_version]
+    else:
+        expected = next((ro[v]["observations"] for v in ro if ro[v]["kind"] == "ok"), None)
+        failing = [v for v in ro if ro[v]["kind"] != "ok"]
+    passing = [v for v in ro if v not in failing]
+    tests = out / "regressions"
+    tests.mkdir(exist_ok=True)
+    path = write_test(tests / f"test_{f.id.replace('-', '_').lower()}.py", finding=f, package=package,
+                      adapter=adapter, config=cfg.get("adapter_config") or {}, response=_response(
+                          str(cfg["contract"].get("operation", {}).get("status", "200")), f.reduced),
+                      expected=expected, ignore=ignore, failing=failing, passing=passing,
+                      run_id=run_id, seed=seed, version=__version__)
+    f.regression_test = str(path)
+    pythons = {e.sdk_version: e.python for e in envs if e.sdk_version in workers}
+    f.regression_verification = {v: run_test(py, path) for v, py in pythons.items()}
+
+
+def _explain(f: Finding, package, outcomes, by_id) -> str:
+    n = len(f.case_ids)
+    sdk = f"{package}=={f.sdk_version}"
+    if f.classification == "environment_failure":
+        return f"{sdk} could not be prepared ({f.signature}). No compatibility conclusion is drawn for it."
+    if f.classification == "inconclusive":
+        return f"{sdk} produced no result for {n} case(s) ({f.cause}). These cases are not counted as passed or failed."
+    others = sorted({v for v, res in outcomes.items() if v != f.sdk_version
+                     and all(res.get(c, {}).get("kind") == "ok" for c in f.case_ids)})
+    tail = f" The same responses decode in {', '.join(others)}." if others else ""
+    red = f" Smallest reproducer found: {canonical(f.reduced)}." if f.reduced is not None else ""
+    if f.observation_key:
+        return (f"{sdk} returns a different value for '{f.observation_key}' than {f.cause.split()[-1]} on {n} "
+                f"case(s) where both versions succeed. Whether this is a bug depends on intended behaviour.{red}")
+    if f.classification == "flaky":
+        return f"{sdk} failed with {f.signature} once but repeats gave {f.repeat_signatures}. Not reproducible."
+    if f.cause == "contract-change":
+        what = "responses that the candidate contract allows but the baseline contract did not"
+    elif f.cause == "sdk-change":
+        what = "responses the baseline contract already allowed and an earlier SDK version handled"
+    else:
+        what = "responses the baseline contract already allowed (failure predates this change)"
+    pre = f"Marked as expected: {f.exception_reason}. " if f.exception_reason else ""
+    return f"{pre}{sdk} fails with {f.signature} on {n} {what}.{tail}{red}"
+
+
+def _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outcomes, findings, rec, workers):
+    matrix = {}
+    for v, res in outcomes.items():
+        cells = {}
+        for c in gen.cases:
+            g = ("both" if all(c.valid_under.values()) else
+                 "candidate_only" if c.valid_under.get("candidate") else "baseline_only")
+            cell = cells.setdefault(g, {"ok": 0, "error": 0, "other": 0})
+            k = res[c.id]["kind"]
+            cell[k if k in ("ok", "error") else "other"] += 1
+        matrix[v] = cells
+    by_cls: dict[str, int] = {}
+    for f in findings:
+        by_cls[f.classification] = by_cls.get(f.classification, 0) + 1
+    cfg_path = cfg["_path"]
+    reproduce = [f"python -m codevow run {cfg_path}   # seed {cfg['execution']['seed']}, deterministic case set"]
+    reproduce += [f"{next(e.python for e in envs if e.sdk_version == v)} -I {f.regression_test}   # {f.id} on {v}"
+                  for f in findings if f.regression_test for v in f.regression_verification]
+    return {
+        "codevow_version": __version__, "project": cfg["project"], "run_id": run_id,
+        "started_at": started.isoformat(timespec="seconds"), "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "seed": cfg["execution"]["seed"], "operation": op_label, "package": package,
+        "recommendation": rec,
+        "summary": {"cases": len(gen.cases), "executions": sum(w.executions for w in workers.values()),
+                    "invalid_filtered": gen.invalid_filtered, "by_classification": by_cls},
+        "contracts": {role: {"path": c.path, "kind": c.kind, "sha256": c.sha256, "unsupported": c.unsupported}
+                      for role, c in contracts.items()},
+        "coverage": gen.coverage,
+        "environments": [asdict(e) for e in envs],
+        "matrix": matrix,
+        "findings": [asdict(f) for f in findings],
+        "cases": {c.id: {"body": c.body, "origin": c.origin, "valid_under": c.valid_under, "tags": c.tags,
+                         "outcomes": {v: res[c.id] for v, res in outcomes.items()}} for c in gen.cases},
+        "reproduce": "\n".join(reproduce),
+        "limitations": LIMITATIONS,
+    }

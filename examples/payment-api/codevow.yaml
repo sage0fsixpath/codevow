@@ -1,0 +1,37 @@
+project: payment-api
+
+contract:
+  baseline: ./openapi-old.yaml
+  candidate: ./openapi-new.yaml
+  operation:
+    path: /payments/{payment_id}
+    method: get
+    status: "200"
+
+adapter: ./adapter.py
+
+sdk:
+  package: example-payment-sdk
+  versions:
+    - version: "1.0.0"
+      source: ./sdk/v1        # local path; "pypi" installs package==version from PyPI
+    - version: "2.0.0"
+      source: ./sdk/v2
+
+execution:
+  timeout_seconds: 30
+  max_cases: 200
+  seed: 42
+  repeat_failures: 3
+  approved_sources: [local]
+
+comparison:
+  ignore_paths: []
+  float_tolerance: 0
+
+policy:
+  block_confirmed_regressions: true
+  expected_differences: []
+  # - sdk_version: "2.0.0"
+  #   observation: description
+  #   reason: "2.0 strips whitespace on purpose"

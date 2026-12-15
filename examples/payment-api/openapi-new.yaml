@@ -1,0 +1,45 @@
+openapi: 3.1.0
+info:
+  title: Example Payments API (synthetic)
+  version: "2026-06-01"
+paths:
+  /payments/{payment_id}:
+    get:
+      operationId: retrievePayment
+      parameters:
+        - name: payment_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The payment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+components:
+  schemas:
+    PaymentId:
+      description: Numeric IDs are now allowed for payments created by the new ledger.
+      oneOf:
+        - { type: string, minLength: 1, maxLength: 64, examples: ["1001"] }
+        - { type: integer, minimum: 1, examples: [1001] }
+    Payment:
+      type: object
+      required: [payment_id, amount, status]
+      properties:
+        payment_id: { $ref: "#/components/schemas/PaymentId" }
+        amount:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+          examples: [500]
+        currency:
+          type: string
+          enum: [usd, eur, bdt]
+        status:
+          type: string
+          enum: [success, pending, failed, refunded]
+        description:
+          type: [string, "null"]
+          maxLength: 200

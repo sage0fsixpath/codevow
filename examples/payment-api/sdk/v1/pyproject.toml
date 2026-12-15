@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "example-payment-sdk"
+version = "1.0.0"
+description = "Synthetic payment SDK used by the Codevow example. Not a real product."
+requires-python = ">=3.10"
+dependencies = ["pydantic==2.14.4"]
+
+[tool.setuptools]
+packages = ["example_payment_sdk"]
