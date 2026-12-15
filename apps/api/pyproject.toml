@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codevow-api"
+version = "0.1.0.dev0"
+description = "Codevow control plane: organizations, projects, runners and result history."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.168.1",
+  "sqlalchemy==2.1.10",
+  "alembic==1.20.1",
+  "uvicorn==0.57.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "httpx2==2.18.1"]
+postgres = ["psycopg[binary]==3.3.10"]
+
+[project.scripts]
+codevow-api = "codevow_api.main:cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+codevow_api = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]

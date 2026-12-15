@@ -1,8 +1,8 @@
 # Security policy
 
 ## Reporting a vulnerability
-Please do not open a public issue. Email the maintainer (address to be published with the first
-release) with a description, reproduction steps and the affected version. Expect an acknowledgement
+Please do not open a public issue. Use GitHub private vulnerability reporting on this repository
+(Security tab, "Report a vulnerability") with a description, reproduction steps and the affected version. Expect an acknowledgement
 within 5 working days. Please give us 90 days before public disclosure; we will credit you unless
 you prefer otherwise.
 

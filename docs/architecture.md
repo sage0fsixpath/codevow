@@ -1,6 +1,7 @@
 # Codevow architecture
 
-Status: Phase 1 (engine only). This document describes what exists, and marks what is planned.
+Status: Phase 4. The engine sections below are unchanged since Phase 1; the control plane is described
+at the end. This document describes what exists, and marks what is planned.
 
 ## Shape
 
@@ -61,6 +62,18 @@ The engine process never imports SDK or adapter code. That code runs in a separa
 started with `-I`, a minimal environment (no inherited secrets), a temporary working directory
 and a socket guard. **This is dependency isolation, not a security sandbox**: see
 [threat-model.md](threat-model.md).
+
+## Control plane (Phase 4)
+
+```
+browser ──► apps/web (Next.js, :3000) ──/api proxy──► apps/api (FastAPI, :8000) ──► SQLite / PostgreSQL
+runner (codevow upload, Bearer cvr_…) ──────────────────────────┘
+```
+
+- The browser talks only to the web origin; the API is proxied, so cookies are first-party.
+- Cookie sessions for people (CSRF token + Origin check on writes), hashed bearer tokens for runners.
+- Every organization-scoped query filters on `org_id` obtained from the caller's membership.
+- Uploaded results are stored as validated JSON plus extracted finding rows for history queries.
 
 ## Evolution
 

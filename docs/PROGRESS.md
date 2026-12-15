@@ -59,10 +59,47 @@ Done:
 - `CODEVOW_CACHE_DIR` environment variable.
 - 79 tests passing locally (Windows 11, CPython 3.14.6). CI results on GitHub: see the Actions tab.
 
+## Milestone: Phase 4, full-stack application (2026-12-15)
+
+Done:
+- `apps/api` (FastAPI 0.168, SQLAlchemy 2.1, Alembic): users, sessions, organizations, memberships
+  with six roles, projects, runners, test runs, findings, audit events; one Alembic migration.
+- Auth: registration, sign-in/out, session list and revocation; scrypt password hashing; HttpOnly
+  SameSite=Lax cookies; per-session CSRF token plus Origin check; failed-login limiter.
+- Authorization on every org-scoped route; non-members get 404; owner/last-owner rules.
+- Runner tokens (hashed, shown once, optional project scope, revocable); result ingestion with
+  schema validation, 10 MiB cap, idempotent retries, conflict detection, payload checksum.
+- Read APIs: runs (filter, paginate), run detail, finding detail with history, releases with
+  release-to-release comparison, dashboard, audit log. Structured errors with request ids,
+  security headers, health and readiness endpoints.
+- `codevow upload`: outbound upload, token from env only, refuses plain HTTP to remote hosts,
+  sends only finding evidence unless `--include-all-cases`.
+- `apps/web` (Next.js 16, React 19, Tailwind 4): homepage built around a recorded real run,
+  security page, sign-up/in, org picker, dashboard with an accessible chart, test runs, run detail
+  with compatibility matrix, finding explorer, releases, projects, runners, members, audit log,
+  account sessions, light/dark theme. Planned features are listed as such and never linked.
+- Verified end to end in a browser against the real API: sign-up, org/project/runner creation,
+  two CLI uploads, duplicate and bad-token handling, every page rendered in dark and light.
+- Bug found while verifying: HTML `pattern` with an unescaped `-` is invalid in the browser's
+  `v` regex mode, silently disabling slug validation. Fixed.
+- CI: API tests on SQLite (Linux, Windows) and PostgreSQL 17; web typecheck, build, npm audit.
+
 ## Backlog (next, in order)
 
-Phase 4 (full-stack application): FastAPI control plane, auth, organizations, runner registration,
-result ingestion, dashboard, compatibility matrix, finding explorer, release history.
+Phase 5 (commercial product): email transport (verification, password reset, invitations),
+shared reports with expiry, notifications, policy exceptions from the UI, usage tracking,
+billing behind a provider-neutral interface (not activated), privacy controls (export/deletion),
+production deployment and monitoring.
+
+Not done in Phase 4:
+- Email verification, password reset, invitations (need an email transport).
+- GitHub OAuth, SSO.
+- Runner job leasing and heartbeats (runners only upload today).
+- Finding actions in the UI (assign owner, comments, exceptions, linked issues).
+- Command search, notifications, saved matrix views, matrix virtualization, per-case drill-down
+  (only finding evidence is uploaded by default).
+- Playwright end-to-end tests and frontend unit tests (the flow was verified manually in a browser).
+- Data retention controls and org/project deletion.
 
 Not done in Phase 3:
 - GitHub App (PR comments, check runs); the Action uses the job summary instead.

@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-display: var(--font-plex-cond), var(--font-plex-sans), ui-sans-serif, sans-serif;
+
+  --color-ink: #16191d;
+  --color-ink-2: #1e2328;
+  --color-ink-3: #2a3038;
+  --color-paper: #f7f8fa;
+  --color-line: #dde1e6;
+  --color-line-d: #313840;
+  --color-slate: #5a6472;
+  --color-slate-d: #a3adb9;
+  --color-signal: #3b6fd8;
+  --color-signal-d: #86a5f2;
+
+  /* Status fills (validated: see docs/design-system.md). Text uses the darker *-text tokens for AA contrast. */
+  --color-pass: #2e7d4f;
+  --color-warn: #b7791f;
+  --color-fail: #c2412d;
+  --color-neutral: #6e7887;
+  --color-pass-d: #3fa96c;
+  --color-warn-d: #c48a22;
+  --color-fail-d: #e8644e;
+  --color-neutral-d: #8a94a3;
+  --color-pass-text: #276b44;
+  --color-warn-text: #87570f;
+  --color-fail-text: #b23a27;
+}
+
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+
+body {
+  @apply bg-paper text-ink antialiased dark:bg-ink dark:text-[#e8ebef];
+  font-feature-settings: "ss02";
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@layer base {
+  th, td { padding-inline: 0.5rem; }
+}
+
+.tabular { font-variant-numeric: tabular-nums; }

@@ -35,3 +35,16 @@ versions and an adapter that the developer chose.
 - Multi-tenant isolation. There is no server yet.
 
 Do not market the runner as a sandbox.
+
+## Phase 4 addition: control plane (API + web app)
+
+| Threat | Mitigation | Gap / planned |
+|---|---|---|
+| Cross-tenant read/write | Every org route resolves the org through the caller's membership; other orgs answer 404; runner uploads resolve projects inside the runner's org only. Tested in `tests/api`. | Database-level row security (Postgres RLS) not used yet. |
+| Privilege escalation | Role → permission map enforced server-side; only owners touch the owner role; last owner cannot leave or step down. | Fine-grained permissions planned. |
+| Session theft / CSRF | HttpOnly SameSite=Lax cookie, Secure behind HTTPS, per-session CSRF header, Origin allow-list on writes, revocable sessions. | — |
+| Credential stuffing | scrypt hashes, uniform timing for unknown users, 10 failures / 15 min per email+IP. | Limiter is per process. No MFA yet. |
+| Runner token leak | Shown once, stored as SHA-256, optional project scope, revocation, CLI reads it from env and refuses plain HTTP to remote hosts. | No automatic rotation or expiry yet. |
+| Malicious uploads | Pydantic schema validation, 10 MiB cap, finding id/classification enums, idempotency by run id + checksum. | Per-org storage quotas planned. |
+| Stored XSS from SDK messages | React renders text only; no `dangerouslySetInnerHTML` on data; CSP with `default-src 'self'`. | CSP still allows inline scripts (Next bootstrap); nonce-based CSP planned. |
+| Sensitive fixtures leaving the runner | Upload sends only finding evidence by default; messages redacted by the engine before upload. | Per-field redaction rules planned. |

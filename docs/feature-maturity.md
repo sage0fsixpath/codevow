@@ -20,7 +20,10 @@
 | Baseline comparison (`--baseline`, `compare`) | Alpha |
 | GitHub Action (composite) | Alpha |
 | GitHub App (PR comments, checks), GitLab templates | Planned |
-| Web app, auth, organizations, runners | Planned |
+| Control plane API (auth, orgs, roles, runners, ingestion, history) | Alpha |
+| Web app (dashboard, matrix, finding explorer, releases, admin pages) | Alpha |
+| Email verification, password reset, invitations, SSO | Planned |
+| Runner job leasing / heartbeats | Planned |
 | AI explanations | Planned |
 | Other languages (JS/TS, Go, Java, ...) | Planned |
 | Container / microVM isolated runner | Planned |

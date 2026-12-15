@@ -19,7 +19,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import __version__
-from .engine import EXIT_CONFIG, EXIT_OK, EXIT_POLICY, ConfigError, load_config, run
+from .engine import EXIT_CONFIG, EXIT_INCONCLUSIVE, EXIT_OK, EXIT_POLICY, ConfigError, load_config, run
 from .exports import FORMATS
 from .report import render
 
@@ -300,6 +300,31 @@ def benchmark(manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=Fal
         out.print(f"detected {tot['matched']}/{tot['expected']} seeded behaviours, {tot['unexpected']} unexpected findings, "
                   f"{tot['recommendation_mismatches']} recommendation mismatches, {tot['seconds']:.1f}s")
     raise typer.Exit(EXIT_OK if result["passed"] else EXIT_POLICY)
+
+
+@app.command()
+def upload(run_dir: RunDir,
+           server: Annotated[str, typer.Option(envvar="CODEVOW_SERVER", help="e.g. https://codevow.example.com")],
+           project: Annotated[str, typer.Option(help="Project slug on the server")],
+           release: Annotated[Optional[str], typer.Option(help="Release label, e.g. v2.4.0")] = None,
+           commit: Annotated[Optional[str], typer.Option(help="Git commit SHA")] = None,
+           include_all_cases: Annotated[bool, typer.Option(
+               help="Also send cases no finding refers to (default: only evidence for findings)")] = False):
+    """Upload a run to a Codevow server. The runner token is read from CODEVOW_TOKEN (never a flag)."""
+    import os
+    from .upload import UploadError, build_payload
+    from .upload import upload as do_upload
+    token = os.environ.get("CODEVOW_TOKEN", "")
+    if not token.startswith("cvr_"):
+        err.print("codevow: set CODEVOW_TOKEN to a runner token (cvr_...) created in the web app under Runners")
+        raise typer.Exit(EXIT_CONFIG)
+    payload = build_payload(_load_results(run_dir), project, release, commit, include_all_cases)
+    try:
+        res = do_upload(server, token, payload)
+    except UploadError as e:
+        err.print(f"codevow: upload failed: {e}")
+        raise typer.Exit(EXIT_INCONCLUSIVE)
+    out.print(f"{'already uploaded' if res.get('duplicate') else 'uploaded'}: run {res['id']}")
 
 
 @app.command()

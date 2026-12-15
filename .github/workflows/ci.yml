@@ -27,8 +27,51 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install --disable-pip-version-check -e "packages/engine[dev]"
+      - run: python -m pip install --disable-pip-version-check -e "packages/engine[dev]" -e "apps/api[dev]"
       - run: python -m pytest -q
+
+  # The API's migrations and tests against the production database engine.
+  api-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: codevow_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CODEVOW_TEST_DATABASE_URL: postgresql+psycopg://postgres:ci-only-password@localhost:5432/codevow_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check -e "packages/engine[dev]" -e "apps/api[dev,postgres]"
+      - run: python -m pytest -q tests/api
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
 
   benchmark:
     runs-on: ubuntu-latest
@@ -78,6 +121,7 @@ jobs:
         run: |
           python - <<'EOF' > requirements-audit.txt
           import tomllib
-          print("\n".join(tomllib.load(open("packages/engine/pyproject.toml", "rb"))["project"]["dependencies"]))
+          for p in ("packages/engine/pyproject.toml", "apps/api/pyproject.toml"):
+              print("\n".join(tomllib.load(open(p, "rb"))["project"]["dependencies"]))
           EOF
           pip-audit --requirement requirements-audit.txt
