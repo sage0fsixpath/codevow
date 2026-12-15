@@ -6,7 +6,7 @@ Codevow runs your real SDK versions against schema-valid API responses, finds th
 disagree, shrinks each failure to a small reproducer and writes a regression test for it.
 Verdicts come from observed execution, not from predictions.
 
-> Status: **Phase 4, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
+> Status: **Phase 5, alpha.** The local engine and `codevow` CLI work end to end for Python SDKs and
 > OpenAPI/JSON Schema response contracts, with a GitHub Action and a self-hostable team web app
 > (alpha, not deployed anywhere yet): see
 > [docs/PROGRESS.md](docs/PROGRESS.md) and [docs/feature-maturity.md](docs/feature-maturity.md).
@@ -57,6 +57,7 @@ Runs are deterministic: the same seed gives the same cases, finding IDs and redu
 | `codevow export RUN_DIR [-f junit\|markdown\|sarif\|all]` | JUnit XML for CI, Markdown for PR comments, SARIF for code scanning |
 | `codevow benchmark [MANIFEST]` | Run the seeded-defect benchmark ([benchmarks/README.md](benchmarks/README.md)) |
 | `codevow upload RUN_DIR --server URL --project SLUG [--release V]` | Upload a run to a Codevow server (token from `CODEVOW_TOKEN`; only finding evidence by default) |
+| `codevow exceptions pull --server URL --project SLUG [--out FILE]` | Fetch exceptions approved in the web app; point `policy.exceptions_file` at the file |
 | `codevow version` | Print the version |
 
 `--json` writes a machine-readable summary to stdout and progress to stderr. Config files are
@@ -140,9 +141,13 @@ Integration tests build real venvs on first run (about a minute), then reuse the
 
 ## Team web app
 
-`apps/api` (FastAPI, SQLAlchemy, Alembic) and `apps/web` (Next.js) add accounts, organizations
-with roles, projects, runner tokens, uploaded run history, a compatibility matrix, a finding
-explorer, release history and an audit log. SDK code still runs only on your runners. Start here:
+`apps/api` (FastAPI, SQLAlchemy, Alembic) and `apps/web` (Next.js) add accounts (email
+verification, password reset), organizations with roles and email invitations, projects, runner
+tokens, uploaded run history, a compatibility matrix, a finding explorer, release history,
+notifications, expiring share links, an approval-based exception registry, plan and usage pages,
+data export and deletion, retention, and an audit log. SDK code still runs only on your runners.
+Self-host with `docker compose up` ([docs/self-hosting.md](docs/self-hosting.md),
+[docs/operations.md](docs/operations.md)). Start here:
 [docs/local-development.md](docs/local-development.md); deployment notes:
 [docs/self-hosting.md](docs/self-hosting.md).
 

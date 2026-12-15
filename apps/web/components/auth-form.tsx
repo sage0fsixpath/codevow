@@ -17,7 +17,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
 
   // Only same-site paths: never redirect to an attacker-supplied URL.
   const next = params.get("next");
-  const target = next && next.startsWith("/app") && !next.startsWith("//") ? next : "/app";
+  const target = next && /^\/(app|invite)(\/|\?|$)/.test(next) ? next : "/app";
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -59,13 +59,11 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
           </Button>
         </form>
         <p className="mt-6 text-sm text-slate dark:text-slate-d">
-          {signup ? <>Already have an account? <Link className="text-signal underline dark:text-signal-d" href="/signin">Sign in</Link></>
-            : <>New to Codevow? <Link className="text-signal underline dark:text-signal-d" href="/signup">Create an account</Link></>}
+          {signup ? <>Already have an account? <Link className="text-signal underline dark:text-signal-d" href={`/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Sign in</Link></>
+            : <>New to Codevow? <Link className="text-signal underline dark:text-signal-d" href={`/signup${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Create an account</Link></>}
         </p>
         {!signup ? (
-          <p className="mt-2 text-xs text-slate dark:text-slate-d">
-            Password reset by email is not available yet. Ask an organization owner to help, or create a new account.
-          </p>
+          <p className="mt-2 text-sm"><Link className="text-signal underline dark:text-signal-d" href="/forgot-password">Forgot your password?</Link></p>
         ) : null}
       </div>
     </main>

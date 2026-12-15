@@ -22,7 +22,15 @@
 | GitHub App (PR comments, checks), GitLab templates | Planned |
 | Control plane API (auth, orgs, roles, runners, ingestion, history) | Alpha |
 | Web app (dashboard, matrix, finding explorer, releases, admin pages) | Alpha |
-| Email verification, password reset, invitations, SSO | Planned |
+| Email verification, password reset, invitations | Alpha |
+| Notifications (in-app, email) | Alpha |
+| Shared report links | Alpha |
+| Exception registry with approval, `exceptions pull` | Alpha |
+| Plans, usage, entitlement enforcement | Alpha (prices are proposals) |
+| Billing provider integration, checkout | Planned (not activated) |
+| Data export, deletion, retention purge | Alpha |
+| Docker Compose self-hosting, metrics, runbooks | Alpha (CI smoke-tested, not run in production) |
+| SSO, SCIM, MFA | Planned |
 | Runner job leasing / heartbeats | Planned |
 | AI explanations | Planned |
 | Other languages (JS/TS, Go, Java, ...) | Planned |

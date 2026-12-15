@@ -4,6 +4,8 @@ import { Check, Copy } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { ExceptionList, RequestException } from "@/components/exceptions";
+import { useRole } from "@/components/session";
 import { Crumbs } from "@/components/shell";
 import { Button, ErrorBox, JsonBlock, Mono, Panel, Skeleton, Status } from "@/components/ui";
 import { fmtDate, useApi } from "@/lib/api";
@@ -36,6 +38,9 @@ export default function FindingPage() {
   const f = data?.finding;
   const reducedKeys = f?.reduced && typeof f.reduced === "object" ? Object.keys(f.reduced as object) : [];
   const testFile = f?.regression_test ? f.regression_test.split(/[\\/]/).pop() : "";
+  const { can } = useRole(org);
+  const [excKey, setExcKey] = useState(0);
+  const [requesting, setRequesting] = useState(false);
 
   return (
     <>
@@ -134,10 +139,18 @@ export default function FindingPage() {
             </Panel>
           </div>
 
-          <p className="text-xs text-slate dark:text-slate-d">
-            Planned for this page: assigning an owner, comments, creating exceptions and linked issues. Today, exceptions live in
-            the <Mono>policy.exceptions</Mono> section of <Mono>codevow.yaml</Mono>.
-          </p>
+          <Panel title="Exceptions for this finding" action={can("write") && !requesting
+            ? <Button variant="quiet" onClick={() => setRequesting(true)}>Request exception</Button> : null}>
+            {requesting ? (
+              <div className="mb-4 border-b border-line pb-4 dark:border-line-d">
+                <RequestException org={org} project={data.run.project} finding={f.id} sdkVersion={f.sdk_version}
+                  onDone={() => { setRequesting(false); setExcKey((k) => k + 1); }} />
+              </div>
+            ) : null}
+            <ExceptionList key={excKey} org={org} project={data.run.project} finding={f.id} />
+          </Panel>
+
+          <p className="text-xs text-slate dark:text-slate-d">Planned for this page: assigning an owner, comments and linked issues.</p>
         </div>
       ) : null}
     </>

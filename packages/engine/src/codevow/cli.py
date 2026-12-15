@@ -327,6 +327,32 @@ def upload(run_dir: RunDir,
     out.print(f"{'already uploaded' if res.get('duplicate') else 'uploaded'}: run {res['id']}")
 
 
+exceptions_app = typer.Typer(no_args_is_help=True, help="Policy exceptions approved in the Codevow web app.")
+app.add_typer(exceptions_app, name="exceptions")
+
+
+@exceptions_app.command("pull")
+def exceptions_pull(server: Annotated[str, typer.Option(envvar="CODEVOW_SERVER")],
+                    project: Annotated[str, typer.Option(help="Project slug on the server")],
+                    out_file: Annotated[Path, typer.Option("--out", help="File to write")] = Path("codevow-exceptions.yaml")):
+    """Write approved exceptions to a file. Point policy.exceptions_file at it in codevow.yaml."""
+    import os
+    import yaml
+    from .upload import UploadError, pull_exceptions
+    token = os.environ.get("CODEVOW_TOKEN", "")
+    if not token.startswith("cvr_"):
+        err.print("codevow: set CODEVOW_TOKEN to a runner token (cvr_...)")
+        raise typer.Exit(EXIT_CONFIG)
+    try:
+        data = pull_exceptions(server, token, project)
+    except UploadError as e:
+        err.print(f"codevow: could not fetch exceptions: {e}")
+        raise typer.Exit(EXIT_INCONCLUSIVE)
+    out_file.write_text("# Written by `codevow exceptions pull`; edit exceptions in the web app, not here.\n"
+                        + yaml.safe_dump({"exceptions": data["exceptions"]}, sort_keys=False), encoding="utf-8")
+    out.print(f"{len(data['exceptions'])} approved exception(s) for {data['project']} -> {out_file}")
+
+
 @app.command()
 def version():
     """Print the Codevow version."""

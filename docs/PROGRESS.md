@@ -84,12 +84,47 @@ Done:
   `v` regex mode, silently disabling slug validation. Fixed.
 - CI: API tests on SQLite (Linux, Windows) and PostgreSQL 17; web typecheck, build, npm audit.
 
+## Milestone: Phase 5, commercial product (2026-12-15)
+
+Done:
+- Email behind one interface (console for development, SMTP for production, memory for tests):
+  verification on sign-up, password reset (single use, 1 hour, signs out everywhere, no account
+  enumeration), email invitations (7 days, must be accepted by the invited address).
+- Notifications: in-app bell, plus email for confirmed addresses that opted in; sent on blocked
+  uploads, new regressions versus the project's previous run, and exception requests.
+- Shared reports: expiring (1-90 days), revocable read-only links with view counts, no-referrer
+  and noindex, and no runner file paths.
+- Exception registry: request from a finding, approval by a different admin or owner, at most 180
+  days, revocable; runners fetch approved ones with `codevow exceptions pull`, and the engine reads
+  them through `policy.exceptions_file`. Tested end to end: approved exceptions unblock a real run.
+- Plans and usage: proposed entitlements per plan, server-side limits in `billing_mode=enforce`
+  (402 `plan_limit`), usage page. Provider-neutral signed billing webhook with replay window and
+  idempotent event storage; manual `set-plan`. No provider integrated or activated.
+- Privacy: owner data export, deletion of runs, projects, organizations and accounts (with sole
+  owner protection), per-org retention with a daily `codevow-api purge`; upload strips runner file
+  paths, including inside tracebacks.
+- Deployment: non-root Dockerfiles for API and web, Docker Compose stack with PostgreSQL and a
+  migration step, `.env.example`, CI job that builds, starts and smoke-tests the stack.
+- Monitoring: Prometheus-format `/api/v1/metrics` behind a token, operations runbook with backup and
+  restore commands.
+- Bugs found and fixed: the failed-login limiter was shared across app instances (now per app);
+  the path scrubber treated `s://` in URLs as a drive letter.
+- Browser check against the real API: share link opened signed out, email verification through the
+  console backend, exception request with self-approval correctly unavailable, plan page.
+
 ## Backlog (next, in order)
 
-Phase 5 (commercial product): email transport (verification, password reset, invitations),
-shared reports with expiry, notifications, policy exceptions from the UI, usage tracking,
-billing behind a provider-neutral interface (not activated), privacy controls (export/deletion),
-production deployment and monitoring.
+Phase 6 (intelligence): optional AI explanations through a provider-neutral, local-first model
+adapter; failure grouping (including composite signatures); suggested test cases; adapter drafts
+for review; historical analytics.
+
+Not done in Phase 5:
+- A real payment provider adapter and checkout (blocked on provider eligibility and legal/tax setup).
+- Slack, Teams, Linear, Jira integrations; webhook notifications.
+- Expiring-exception reminders (needs a scheduler; `purge` runs daily and could host it).
+- Playwright end-to-end tests (flows verified manually in a browser).
+- MFA, SSO, SCIM.
+- Image digests pinned in Dockerfiles; production hosting choice and recovery objectives.
 
 Not done in Phase 4:
 - Email verification, password reset, invitations (need an email transport).

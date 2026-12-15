@@ -1,0 +1,55 @@
+# Self-hosted Codevow control plane: PostgreSQL + API + web app.
+#   cp .env.example .env   # then set real secrets
+#   docker compose up -d --build
+# Only the web app is published; the API is reached through the web app's /api proxy.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: codevow
+      POSTGRES_USER: codevow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codevow -d codevow"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    command: ["codevow-api", "migrate"]
+    environment: &api-env
+      CODEVOW_DATABASE_URL: postgresql+psycopg://codevow:${POSTGRES_PASSWORD}@db:5432/codevow
+      CODEVOW_PUBLIC_URL: ${CODEVOW_PUBLIC_URL:-http://localhost:3000}
+      CODEVOW_COOKIE_SECURE: ${CODEVOW_COOKIE_SECURE:-false}
+      CODEVOW_ALLOWED_ORIGINS: ${CODEVOW_PUBLIC_URL:-http://localhost:3000}
+      CODEVOW_EMAIL_BACKEND: ${CODEVOW_EMAIL_BACKEND:-console}
+      CODEVOW_SMTP_HOST: ${CODEVOW_SMTP_HOST:-}
+      CODEVOW_SMTP_PORT: ${CODEVOW_SMTP_PORT:-587}
+      CODEVOW_SMTP_USER: ${CODEVOW_SMTP_USER:-}
+      CODEVOW_SMTP_PASSWORD: ${CODEVOW_SMTP_PASSWORD:-}
+      CODEVOW_SMTP_FROM: ${CODEVOW_SMTP_FROM:-}
+      CODEVOW_BILLING_MODE: ${CODEVOW_BILLING_MODE:-off}
+      CODEVOW_METRICS_TOKEN: ${CODEVOW_METRICS_TOKEN:-}
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    environment: *api-env
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args: { CODEVOW_API_URL: http://api:8000 }
+    ports: ["${CODEVOW_WEB_PORT:-3000}:3000"]
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+
+volumes:
+  db-data:

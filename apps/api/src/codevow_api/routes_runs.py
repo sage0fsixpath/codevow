@@ -14,8 +14,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db import utcnow
-from .deps import audit, current_user, error, get_db, page, require_org, runner_auth
-from .models import FindingRecord, Project, Runner, TestRun, User
+from . import plans
+from .deps import PERMISSIONS, audit, current_user, error, get_db, page, require_org, runner_auth
+from .models import FindingRecord, Organization, Project, Runner, TestRun, User
+from .notify import notify
 
 router = APIRouter(prefix="/api/v1", tags=["runs"])
 
@@ -87,7 +89,11 @@ async def ingest(request: Request, runner: Runner = Depends(runner_auth), db: Se
             return JSONResponse({"id": existing.id, "duplicate": True}, status_code=200)
         raise error(409, "run_conflict", "A different result with this run id was already uploaded.")
 
+    org = db.get(Organization, runner.org_id)
+    plans.require(db, request.app.state.settings, org, "runs_per_month")
+    previous = db.scalar(select(TestRun).where(TestRun.project_id == project.id).order_by(TestRun.created_at.desc()).limit(1))
     run = TestRun(org_id=runner.org_id, project_id=project.id, runner_id=runner.id, run_id=body.results.run_id,
+                  size_bytes=len(raw),
                   release=body.release, commit=body.commit, decision=body.results.recommendation,
                   codevow_version=body.results.codevow_version, summary=body.results.summary,
                   results=payload, payload_sha256=digest)
@@ -99,6 +105,12 @@ async def ingest(request: Request, runner: Runner = Depends(runner_auth), db: Se
                              signature=f.signature))
     audit(db, request, "run.uploaded", org_id=runner.org_id, runner=runner, target=body.results.run_id,
           project=project.slug, decision=run.decision, sha256=digest)
+    regressions = {f.id for f in body.results.findings if f.classification == "confirmed_regression"}
+    new = regressions - ({f["id"] for f in previous.results["findings"]} if previous else set())
+    if run.decision == "block" or new:
+        what = f"{len(new)} new regression(s)" if new else "release blocked by policy"
+        notify(db, request, org.id, "run_attention", f"{project.name}{' ' + body.release if body.release else ''}: {what}",
+               f"/app/{org.slug}/runs/{run.id}", roles=PERMISSIONS["write"] | {"reviewer"})
     db.commit()
     return {"id": run.id, "duplicate": False}
 

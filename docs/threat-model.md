@@ -48,3 +48,15 @@ Do not market the runner as a sandbox.
 | Malicious uploads | Pydantic schema validation, 10 MiB cap, finding id/classification enums, idempotency by run id + checksum. | Per-org storage quotas planned. |
 | Stored XSS from SDK messages | React renders text only; no `dangerouslySetInnerHTML` on data; CSP with `default-src 'self'`. | CSP still allows inline scripts (Next bootstrap); nonce-based CSP planned. |
 | Sensitive fixtures leaving the runner | Upload sends only finding evidence by default; messages redacted by the engine before upload. | Per-field redaction rules planned. |
+
+## Phase 5 addition
+
+| Threat | Mitigation | Gap / planned |
+|---|---|---|
+| Account takeover via reset | Reset tokens: random, hashed, 1 hour, single use; reset revokes every session; same response for unknown emails. | No MFA yet. |
+| Invitation hijack | Invitation must be accepted by a signed-in account whose email equals the invited address. | — |
+| Leaked share link | Expiry (max 90 days), revocation, view count, no-referrer, noindex; content has no runner paths. | Anyone holding a live link can read the report, by design. |
+| Self-approved waivers | Exceptions need a different admin/owner to approve; max 180 days; all actions audited. | — |
+| Forged billing events | HMAC-SHA256 over timestamp and body, 5-minute window, event ids stored once. Disabled without a secret. | Provider adapters not written yet. |
+| Metrics leaking routes/volume | `/metrics` returns 404 unless a bearer token is configured. | — |
+| Personal data in uploads | CLI strips file paths (incl. tracebacks); server strips them again for shared views. | Free-text messages may still contain data the SDK put there. |

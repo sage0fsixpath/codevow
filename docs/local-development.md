@@ -30,6 +30,9 @@ $env:CODEVOW_TOKEN = "cvr_..."
 .venv\Scripts\codevow upload run1 --server http://localhost:3000 --project payments --release v1.0.0
 ```
 
+Emails (verification, reset, invitations) are printed to the API log with the default `console`
+backend; copy links from there.
+
 Dev-only demo account used while building this: `owner@demo.test` / `local-demo-passphrase-2026`
 (it exists only in a local `codevow-dev.db`; delete the file to reset).
 

@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 from .db import utcnow
 from .deps import SESSION_COOKIE, audit, client_ip, current_auth, error, get_db
 from .models import Membership, Organization, User, UserSession
-from .security import DUMMY_HASH, FailureLimiter, hash_password, new_token, token_hash, verify_password
+from .routes_account import send_verification
+from .security import DUMMY_HASH, hash_password, new_token, token_hash, verify_password
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
-login_limiter = FailureLimiter(limit=10, window=900)
 
 EMAIL = r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,63}$"
 
@@ -45,7 +45,8 @@ def _start_session(db: Session, request: Request, response: Response, user: User
 def _me(db: Session, user: User, sess: UserSession) -> dict:
     orgs = db.execute(select(Organization, Membership.role).join(Membership, Membership.org_id == Organization.id)
                       .where(Membership.user_id == user.id).order_by(Organization.name)).all()
-    return {"user": {"id": user.id, "email": user.email, "name": user.name},
+    return {"user": {"id": user.id, "email": user.email, "name": user.name,
+                     "email_verified": user.email_verified_at is not None},
             "csrf_token": sess.csrf_token,
             "organizations": [{"slug": o.slug, "name": o.name, "role": role} for o, role in orgs]}
 
@@ -60,6 +61,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
     db.flush()
     sess = _start_session(db, request, response, user)
     audit(db, request, "user.registered", user=user, target=user.id)
+    send_verification(db, request, user)
     db.commit()
     return _me(db, user, sess)
 
@@ -68,6 +70,7 @@ def register(body: RegisterIn, request: Request, response: Response, db: Session
 def login(body: LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = body.email.strip().lower()
     key = f"{email}|{client_ip(request)}"
+    login_limiter = request.app.state.login_limiter
     if login_limiter.blocked(key):
         raise error(429, "too_many_attempts", "Too many failed sign-in attempts. Try again in 15 minutes.")
     user = db.scalar(select(User).where(User.email == email))

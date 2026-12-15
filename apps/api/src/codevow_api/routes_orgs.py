@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .db import utcnow
+from . import plans
 from .deps import audit, current_user, error, get_db, page, require_org
 from .models import ROLES, AuditEvent, Membership, Organization, Project, Runner, User
 from .security import new_token, token_hash
@@ -92,11 +93,11 @@ def add_member(org_slug: str, body: MemberIn, request: Request, user: User = Dep
     org, me = require_org(db, user, org_slug, "manage")
     _check_role_change(me, None, body.role)
     target = db.scalar(select(User).where(User.email == body.email.strip().lower()))
-    # shortcut: only existing accounts can be added; email invitations need an email transport (Phase 5).
     if target is None:
-        raise error(404, "user_not_found", "No Codevow account uses that email. Ask them to sign up first.")
+        raise error(404, "user_not_found", "No Codevow account uses that email. Send an invitation instead.")
     if db.scalar(select(Membership).where(Membership.org_id == org.id, Membership.user_id == target.id)):
         raise error(409, "already_member", "That person is already a member.")
+    plans.require(db, request.app.state.settings, org, "members")
     db.add(Membership(org_id=org.id, user_id=target.id, role=body.role))
     audit(db, request, "member.added", org_id=org.id, user=user, target=target.email, role=body.role)
     db.commit()
@@ -152,6 +153,7 @@ def list_projects(org_slug: str, user: User = Depends(current_user), db: Session
 def create_project(org_slug: str, body: ProjectIn, request: Request, user: User = Depends(current_user),
                    db: Session = Depends(get_db)):
     org, _ = require_org(db, user, org_slug, "write")
+    plans.require(db, request.app.state.settings, org, "projects")
     if db.scalar(select(Project).where(Project.org_id == org.id, Project.slug == body.slug)):
         raise error(409, "slug_taken", "A project with that slug already exists.")
     p = Project(org_id=org.id, slug=body.slug, name=body.name.strip())
@@ -181,6 +183,7 @@ def list_runners(org_slug: str, user: User = Depends(current_user), db: Session 
 def create_runner(org_slug: str, body: RunnerIn, request: Request, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
     org, _ = require_org(db, user, org_slug, "manage")
+    plans.require(db, request.app.state.settings, org, "runners")
     project_id = None
     if body.project:
         project = db.scalar(select(Project).where(Project.org_id == org.id, Project.slug == body.project))

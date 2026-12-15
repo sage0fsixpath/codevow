@@ -2,7 +2,7 @@ export type Decision = "block" | "review_required" | "insufficient_evidence" | "
 export type Role = "owner" | "admin" | "developer" | "reviewer" | "billing" | "viewer";
 
 export interface Me {
-  user: { id: string; email: string; name: string };
+  user: { id: string; email: string; name: string; email_verified: boolean };
   csrf_token: string;
   organizations: { slug: string; name: string; role: Role }[];
 }

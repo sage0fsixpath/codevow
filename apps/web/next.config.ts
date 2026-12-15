@@ -18,6 +18,7 @@ const csp = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  output: "standalone",
   // The browser only ever talks to this origin; /api is proxied, so session cookies stay first-party.
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
@@ -32,6 +33,10 @@ const config: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
       ],
+    }, {
+      // Report links carry a secret token in the path: never leak it via Referer.
+      source: "/r/:token",
+      headers: [{ key: "Referrer-Policy", value: "no-referrer" }, { key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }];
   },
 };

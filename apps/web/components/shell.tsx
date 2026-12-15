@@ -1,11 +1,13 @@
 "use client";
 
 import {
-  Activity, BookOpen, FolderGit2, Gauge, KeyRound, ListChecks, LogOut, Rocket, ScrollText, Server, Users,
+  Activity, Bell, BookOpen, CreditCard, FileCheck2, FolderGit2, Gauge, KeyRound, ListChecks, LogOut, Rocket, ScrollText,
+  Server, Settings, Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
-import { api, setCsrf } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, fmtDate, setCsrf, useApi } from "@/lib/api";
 import { useSession } from "./session";
 import { ThemeToggle } from "./ui";
 
@@ -15,15 +17,78 @@ const NAV = [
     { href: "/runs", label: "Test runs", icon: Activity },
     { href: "/releases", label: "Releases", icon: Rocket },
     { href: "/projects", label: "Projects", icon: FolderGit2 },
+    { href: "/exceptions", label: "Exceptions", icon: FileCheck2 },
   ] },
   { group: "Setup", items: [
     { href: "/runners", label: "Runners", icon: Server },
     { href: "/members", label: "Members", icon: Users },
+    { href: "/plan", label: "Plan and usage", icon: CreditCard },
+    { href: "/settings", label: "Settings", icon: Settings },
     { href: "/audit", label: "Audit log", icon: ScrollText },
   ] },
 ];
 // Shown, never linked: the product does not have these yet.
-const PLANNED = ["Policy editor", "Regression test library", "Integrations", "Shared reports", "Intelligence", "Billing"];
+const PLANNED = ["Policy editor", "Regression test library", "Integrations", "Intelligence"];
+
+interface Notes { unread: number; items: { id: string; org: string; title: string; link: string; created_at: string; read: boolean }[] }
+
+function Notifications() {
+  const { data, reload } = useApi<Notes>("/notifications?limit=15");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, []);
+  const unread = data?.unread ?? 0;
+  return (
+    <div ref={ref} className="relative">
+      <button aria-expanded={open} aria-haspopup="true" onClick={() => { if (!open) reload(); setOpen(!open); }}
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        className="relative rounded p-1.5 text-slate hover:bg-ink/5 dark:text-slate-d dark:hover:bg-white/5">
+        <Bell size={16} aria-hidden />
+        {unread ? <span aria-hidden className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-fail px-1 text-center font-mono text-[10px] leading-4 text-white">{unread > 99 ? "99+" : unread}</span> : null}
+      </button>
+      {open ? (
+        <div className="absolute right-0 z-20 mt-1 w-80 rounded-md border border-line bg-white shadow-lg dark:border-line-d dark:bg-ink-2">
+          <div className="flex items-center justify-between border-b border-line px-3 py-2 text-sm dark:border-line-d">
+            <span className="font-medium">Notifications</span>
+            {unread ? <button className="text-xs text-signal underline dark:text-signal-d"
+              onClick={async () => { await api("/notifications/read", { method: "POST" }); reload(); }}>Mark all read</button> : null}
+          </div>
+          <ul className="max-h-96 overflow-y-auto text-sm">
+            {data?.items.length ? data.items.map((n) => (
+              <li key={n.id} className="border-b border-line last:border-0 dark:border-line-d">
+                <Link href={n.link || `/app/${n.org}`} onClick={() => setOpen(false)} className="block px-3 py-2 hover:bg-ink/[0.03] dark:hover:bg-white/[0.03]">
+                  <span className={n.read ? "" : "font-medium"}>{n.read ? null : <span className="sr-only">Unread: </span>}{n.title}</span>
+                  <span className="block text-xs text-slate dark:text-slate-d">{fmtDate(n.created_at)}</span>
+                </Link>
+              </li>
+            )) : <li className="px-3 py-4 text-slate dark:text-slate-d">Nothing yet.</li>}
+          </ul>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function VerifyBanner() {
+  const { me } = useSession();
+  const [sent, setSent] = useState(false);
+  if (me.user.email_verified) return null;
+  return (
+    <div role="status" className="border-b border-warn/40 bg-warn/10 px-4 py-2 text-sm md:px-6">
+      Confirm {me.user.email} to receive notification emails.{" "}
+      {sent ? "Check your inbox." : (
+        <button className="underline" onClick={async () => { await api("/auth/verify-email/send", { method: "POST" }); setSent(true); }}>
+          Resend the confirmation email
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
@@ -127,11 +192,13 @@ export function OrgShell({ children }: { children: React.ReactNode }) {
               className="hidden items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-sm font-medium text-white hover:bg-[#3262c4] sm:inline-flex">
               <ListChecks size={14} aria-hidden /> Run a test
             </Link>
+            <Notifications />
             <ThemeToggle />
             <span className="hidden px-2 text-sm text-slate dark:text-slate-d lg:inline">{me.user.email}</span>
             <SignOut />
           </div>
         </header>
+        <VerifyBanner />
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-b border-line px-4 py-1.5 text-sm dark:border-line-d md:hidden">
           {NAV.flatMap((g) => g.items).map(({ href, label }) => (
             <Link key={href} href={base + href} className="whitespace-nowrap rounded px-2 py-1 hover:bg-ink/5">{label}</Link>

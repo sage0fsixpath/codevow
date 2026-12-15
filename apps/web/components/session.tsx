@@ -3,7 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, ApiError, setCsrf } from "@/lib/api";
-import type { Me } from "@/lib/types";
+import type { Me, Role } from "@/lib/types";
 import { Skeleton } from "./ui";
 
 const Ctx = createContext<{ me: Me; reload: () => Promise<void> } | null>(null);
@@ -37,4 +37,17 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   if (failed) return <p role="alert" className="p-8 text-sm">{failed}</p>;
   if (!me) return <div className="p-8"><Skeleton rows={4} /></div>;
   return <Ctx.Provider value={{ me, reload }}>{children}</Ctx.Provider>;
+}
+
+const CAN: Record<"write" | "manage" | "owner", Role[]> = {
+  write: ["owner", "admin", "developer"],
+  manage: ["owner", "admin"],
+  owner: ["owner"],
+};
+
+/** UI hint only: the API enforces every permission itself. */
+export function useRole(org: string) {
+  const { me } = useSession();
+  const role = me.organizations.find((o) => o.slug === org)?.role;
+  return { role, can: (p: keyof typeof CAN) => !!role && CAN[p].includes(role) };
 }

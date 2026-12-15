@@ -13,6 +13,14 @@ export default function Projects() {
   const { me } = useSession();
   const role = me.organizations.find((o) => o.slug === org)?.role;
   const canWrite = role === "owner" || role === "admin" || role === "developer";
+  const canManage = role === "owner" || role === "admin";
+
+  async function remove(slug: string) {
+    const typed = prompt(`Delete project ${slug} with all its runs, findings and exceptions? This cannot be undone.\n\nType the project slug to confirm:`);
+    if (typed === null) return;
+    try { await api(`/organizations/${org}/projects/${slug}`, { method: "DELETE", body: { confirm: typed } }); setFormError(null); reload(); }
+    catch (err) { if (err instanceof ApiError) setFormError(err); }
+  }
   const { data, error, loading, reload } = useApi<{ items: { slug: string; name: string; created_at: string }[] }>(`/organizations/${org}/projects`);
   const [formError, setFormError] = useState<ApiError | null>(null);
 
@@ -41,6 +49,7 @@ export default function Projects() {
               <div className="flex gap-4 text-sm">
                 <Link className="text-signal underline dark:text-signal-d" href={`/app/${org}/runs?project=${p.slug}`}>Test runs</Link>
                 <Link className="text-signal underline dark:text-signal-d" href={`/app/${org}/releases?project=${p.slug}`}>Releases</Link>
+                {canManage ? <button className="text-fail-text underline dark:text-fail-d" onClick={() => remove(p.slug)}>Delete</button> : null}
               </div>
             </li>
           ))}

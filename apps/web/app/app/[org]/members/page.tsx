@@ -32,11 +32,17 @@ export default function Members() {
     try { await fn(); setActionError(null); reload(); } catch (e) { if (e instanceof ApiError) setActionError(e); }
   }
 
-  async function add(e: React.FormEvent<HTMLFormElement>) {
+  const invites = useApi<{ items: { id: string; email: string; role: Role; expires_at: string }[] }>(canManage ? `/organizations/${org}/invitations` : null);
+  const [sentTo, setSentTo] = useState("");
+
+  async function invite(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    await act(() => api(`/organizations/${org}/members`, { method: "POST", body: Object.fromEntries(new FormData(form)) }));
-    form.reset();
+    const body = Object.fromEntries(new FormData(form)) as Record<string, string>;
+    try {
+      await api(`/organizations/${org}/invitations`, { method: "POST", body });
+      setActionError(null); setSentTo(body.email); form.reset(); invites.reload();
+    } catch (err) { if (err instanceof ApiError) setActionError(err); }
   }
 
   const roles = myRole === "owner" ? ROLES : ROLES.filter((r) => r.value !== "owner");
@@ -87,16 +93,30 @@ export default function Members() {
       )}
 
       {canManage ? (
-        <Panel title="Add a member" className="mt-6">
-          <form onSubmit={add} className="grid gap-4 sm:grid-cols-3">
-            <Field label="Email" name="email" type="email" required hint="They need a Codevow account. Email invitations are planned." />
+        <Panel title="Invite someone" className="mt-6">
+          {sentTo ? <p role="status" className="mb-3 text-sm">Invitation sent to {sentTo}. It expires in 7 days.</p> : null}
+          <form onSubmit={invite} className="grid gap-4 sm:grid-cols-3">
+            <Field label="Email" name="email" type="email" required hint="They can accept with an existing account or create one." />
             <label className="block text-sm"><span className="font-medium">Role</span>
               <select name="role" defaultValue="developer" className="mt-1 block w-full rounded border border-line bg-white px-2.5 py-1.5 dark:border-line-d dark:bg-ink-2">
                 {roles.map((r) => <option key={r.value} value={r.value}>{r.text}</option>)}
               </select>
             </label>
-            <div className="self-end"><Button type="submit">Add member</Button></div>
+            <div className="self-end"><Button type="submit">Send invitation</Button></div>
           </form>
+          {invites.data?.items.length ? (
+            <div className="mt-5">
+              <h3 className="mb-2 text-sm font-medium">Pending invitations</h3>
+              <ul className="divide-y divide-line text-sm dark:divide-line-d">
+                {invites.data.items.map((i) => (
+                  <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span>{i.email} <span className="font-mono text-xs text-slate dark:text-slate-d">· {i.role} · expires {fmtDate(i.expires_at)}</span></span>
+                    <Button variant="quiet" onClick={async () => { await api(`/organizations/${org}/invitations/${i.id}`, { method: "DELETE" }); invites.reload(); }}>Revoke</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </Panel>
       ) : null}
     </>

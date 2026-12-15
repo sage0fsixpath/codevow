@@ -35,6 +35,13 @@ class Settings:
         "CODEVOW_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(","))
     session_days: int = 14
     max_upload_bytes: int = 10 * 2**20
+    # Base URL of the web app, used in links inside emails.
+    public_url: str = field(default_factory=lambda: os.environ.get("CODEVOW_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
+    # off: self-hosted, no plan limits. enforce: hosted service applies plan entitlements.
+    billing_mode: str = field(default_factory=lambda: os.environ.get("CODEVOW_BILLING_MODE", "off"))
+    billing_webhook_secret: str = field(default_factory=lambda: os.environ.get("CODEVOW_BILLING_WEBHOOK_SECRET", ""))
+    # /api/v1/metrics is disabled unless a token is set.
+    metrics_token: str = field(default_factory=lambda: os.environ.get("CODEVOW_METRICS_TOKEN", ""))
 
 
 def error(status: int, code: str, message: str) -> HTTPException:

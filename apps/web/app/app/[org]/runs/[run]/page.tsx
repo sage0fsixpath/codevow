@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
+import { type Cell, Matrix } from "@/components/matrix";
+import { useRole } from "@/components/session";
+import { SharePanel } from "@/components/share";
 import { Crumbs } from "@/components/shell";
-import { ErrorBox, Mono, Panel, Skeleton, Status } from "@/components/ui";
-import { fmtDate, useApi } from "@/lib/api";
+import { Button, ErrorBox, Mono, Panel, Skeleton, Status } from "@/components/ui";
+import { api, fmtDate, useApi } from "@/lib/api";
 import type { Finding, RunRow } from "@/lib/types";
 
-type Cell = { ok: number; error: number; other: number };
 interface RunDetail extends RunRow {
   results: {
     operation: string; package: string; seed: number; matrix: Record<string, Record<string, Cell>>;
@@ -21,32 +23,17 @@ interface RunDetail extends RunRow {
   };
 }
 
-const GROUPS = [
-  ["both", "Valid under both contracts"],
-  ["baseline_only", "Baseline contract only"],
-  ["candidate_only", "Candidate contract only"],
-] as const;
-
-function MatrixCell({ cell }: { cell?: Cell }) {
-  if (!cell) return <td className="px-3 py-2 text-slate dark:text-slate-d">No cases</td>;
-  const total = cell.ok + cell.error + cell.other;
-  const worst = cell.error ? "error" : cell.other ? "timeout" : "ok";
-  return (
-    <td className="px-3 py-2">
-      <div className="flex items-center gap-2">
-        <Status value={worst} compact />
-        <span className="font-mono text-xs tabular">
-          {cell.ok}/{total} passed{cell.error ? `, ${cell.error} failed` : ""}{cell.other ? `, ${cell.other} inconclusive` : ""}
-        </span>
-      </div>
-    </td>
-  );
-}
-
 export default function RunPage() {
   const { org, run } = useParams<{ org: string; run: string }>();
   const { data, error, loading } = useApi<RunDetail>(`/organizations/${org}/runs/${run}`);
   const r = data?.results;
+  const router = useRouter();
+  const { can } = useRole(org);
+  const remove = async () => {
+    if (!confirm("Delete this run and its findings? This cannot be undone.")) return;
+    await api(`/organizations/${org}/runs/${run}`, { method: "DELETE" });
+    router.replace(`/app/${org}/runs`);
+  };
 
   return (
     <>
@@ -66,6 +53,7 @@ export default function RunPage() {
             <div className="text-right">
               <Status value={data.decision} />
               <p className="mt-1 text-xs text-slate dark:text-slate-d">{data.summary.cases} cases · {data.summary.executions} executions</p>
+              {can("manage") ? <Button variant="danger" className="mt-2" onClick={remove}>Delete run</Button> : null}
             </div>
           </header>
 
@@ -73,23 +61,7 @@ export default function RunPage() {
             <p className="mb-3 text-sm text-slate dark:text-slate-d">
               Rows are SDK versions. Columns group the generated responses by which contract allows them. Each count is an actual execution.
             </p>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-slate dark:text-slate-d">
-                  <tr><th className="px-3 py-1.5 font-medium">SDK version</th>{GROUPS.map(([, l]) => <th key={l} className="px-3 font-medium">{l}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {r.environments.map((e) => (
-                    <tr key={e.sdk_version} className="border-t border-line dark:border-line-d">
-                      <th scope="row" className="px-3 py-2 text-left font-mono text-sm font-medium">{e.sdk_version}</th>
-                      {e.status !== "ready" ? (
-                        <td colSpan={3} className="px-3 py-2"><Status value="environment_failure" /> <span className="ml-2 text-xs">{e.status}: not tested</span></td>
-                      ) : GROUPS.map(([g]) => <MatrixCell key={g} cell={r.matrix[e.sdk_version]?.[g]} />)}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Matrix environments={r.environments} matrix={r.matrix} />
           </Panel>
 
           <Panel title={`Findings (${r.findings.length})`}>
@@ -155,6 +127,8 @@ export default function RunPage() {
               </ul>
             </Panel>
           </div>
+
+          <Panel title="Share this report"><SharePanel org={org} run={run} /></Panel>
 
           <Panel title="Limitations">
             <ul className="list-disc space-y-1 pl-5 text-sm">{r.limitations.map((l) => <li key={l}>{l}</li>)}</ul>

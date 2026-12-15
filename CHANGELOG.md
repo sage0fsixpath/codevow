@@ -1,6 +1,9 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Phase 5: email verification, password reset, invitations, notifications, shared report links,
+  exception registry with approval and `codevow exceptions pull`, plans/usage/limits, signed billing
+  webhook (inactive), data export/deletion/retention, Docker Compose deployment, metrics, runbooks.
 - Phase 4: control plane API (auth, organizations, roles, runners, ingestion, releases, audit log),
   `codevow upload`, and the Next.js web app with dashboard, matrix and finding explorer.
 - Phase 3: release policy engine with expiring exceptions, `--baseline` and `compare`, GitHub

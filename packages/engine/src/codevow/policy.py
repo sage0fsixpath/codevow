@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 POLICY_VERSION = 1
 KEYS = {"block_confirmed_regressions", "inconclusive_result", "supported_versions", "expected_differences",
-        "exceptions", "block_new_only"}
+        "exceptions", "block_new_only", "exceptions_file"}
 EXCEPTION_REQUIRED = ("finding", "reason", "owner", "created", "expires")
 INCONCLUSIVE = {"environment_failure", "inconclusive", "flaky"}
 REVIEW = {"potential_behavioral_difference", "existing_baseline_failure"}

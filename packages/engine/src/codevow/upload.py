@@ -2,11 +2,29 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
+from pathlib import PurePath
+from urllib.parse import quote, urlparse
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# Absolute paths (Windows drive or POSIX home/system roots) reduced to their file name.
+_PATH = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|/(?:home|Users|root|tmp|var|opt|usr|private|mnt|srv|workspace)/)[^\s\"'<>|]*")
+
+
+def scrub_paths(node):
+    """Remove directory parts of absolute paths from diagnostic text, recursively, in place."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if isinstance(v, str) and k in ("traceback", "message", "error", "stderr"):
+                node[k] = _PATH.sub(lambda m: PurePath(m.group(0).replace("\\", "/")).name or "<path>", v)
+            elif k not in ("body", "reduced"):
+                scrub_paths(v)
+    elif isinstance(node, list):
+        for v in node:
+            scrub_paths(v)
+
 
 
 class UploadError(RuntimeError):
@@ -16,8 +34,20 @@ class UploadError(RuntimeError):
 def build_payload(results: dict, project: str, release: str | None = None, commit: str | None = None,
                   include_all_cases: bool = False) -> dict:
     """Privacy by default: only the cases that findings point to are sent, not the whole case set."""
-    res = dict(results)
-    res.pop("artifacts", None)
+    res = json.loads(json.dumps(results))
+    # Local file paths often contain user names; the server needs none of them.
+    for k in ("artifacts", "config", "reproduce"):
+        res.pop(k, None)
+    for c in res.get("contracts", {}).values():
+        c["path"] = PurePath(c.get("path", "")).name
+    for e in res.get("environments", []):
+        e.pop("path", None)
+        e.pop("python", None)
+        if e.get("source_kind") == "local":
+            e["source"] = PurePath(e.get("source", "")).name
+    for f in res.get("findings", []):
+        f["regression_test"] = PurePath(f.get("regression_test") or "").name
+    scrub_paths(res)
     if not include_all_cases:
         keep = {f.get("representative") for f in res.get("findings", [])}
         res["cases"] = {k: v for k, v in res.get("cases", {}).items() if k in keep}
@@ -34,8 +64,16 @@ def check_server(url: str) -> str:
 
 
 def upload(server: str, token: str, payload: dict, timeout: float = 60) -> dict:
-    req = urllib.request.Request(check_server(server) + "/api/v1/ingest/runs", method="POST",
-                                 data=json.dumps(payload).encode(),
+    return _call(server, token, "/api/v1/ingest/runs", payload, timeout)
+
+
+def pull_exceptions(server: str, token: str, project: str, timeout: float = 60) -> dict:
+    return _call(server, token, f"/api/v1/runner/exceptions?project={quote(project)}", None, timeout)
+
+
+def _call(server: str, token: str, path: str, payload: dict | None, timeout: float) -> dict:
+    req = urllib.request.Request(check_server(server) + path, method="POST" if payload is not None else "GET",
+                                 data=json.dumps(payload).encode() if payload is not None else None,
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
                                           "User-Agent": "codevow-cli"})
     try:

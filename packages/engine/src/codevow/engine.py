@@ -89,6 +89,16 @@ def load_config(path: str | Path) -> dict:
         raise ConfigError(f"{path}: execution.approved_sources may contain only 'local' and 'pypi'")
     cfg["comparison"] = cfg.get("comparison") or {}
     cfg["policy"] = cfg.get("policy") or {}
+    if cfg["policy"].get("exceptions_file"):  # e.g. written by `codevow exceptions pull`
+        ef = path.parent / cfg["policy"]["exceptions_file"]
+        try:
+            extra = yaml.safe_load(ef.read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as e:
+            raise ConfigError(f"{path}: cannot read policy.exceptions_file {ef}: {e}") from None
+        items = extra.get("exceptions") if isinstance(extra, dict) else extra
+        if not isinstance(items, list):
+            raise ConfigError(f"{ef}: expected a list of exceptions (or a mapping with an 'exceptions' list)")
+        cfg["policy"]["exceptions"] = list(cfg["policy"].get("exceptions") or []) + items
     try:
         release_policy.validate(cfg["policy"])
     except ValueError as e:

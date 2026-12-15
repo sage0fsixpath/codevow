@@ -8,3 +8,4 @@ dist/
 .codevow/
 codevow-dev.db
 .claude/launch.json
+.env
