@@ -1,0 +1,21 @@
+# The API contract does not change at all: ids have always been string or integer.
+# Only the SDK's dependency moves from pydantic 1 to 2. A schema diff has nothing to report.
+project: real-r5_dependency_upgrade_same_contract
+contract:
+  baseline: ./schema.json
+  candidate: ./schema.json
+adapter: ../adapter.py
+adapter_config: {scenario: r1, library: pydantic}
+sdk:
+  package: pydantic
+  versions:
+    - {version: "1.10.27", source: pypi}
+    - {version: "2.14.4", source: pypi}
+execution:
+  max_cases: 60
+  seed: 11
+  timeout_seconds: 30
+  approved_sources: [pypi]
+  cache_dir: ../../.codevow/envs
+policy:
+  block_confirmed_regressions: true

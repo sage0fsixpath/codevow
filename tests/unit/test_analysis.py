@@ -40,6 +40,10 @@ def test_bounds_and_nested_arrays():
     assert ("$", "additional_properties_allowed", "may_break_clients") in k
 
 
+def test_integer_to_number_is_widening_only():
+    assert {c["kind"] for c in contract_changes(obj({"a": {"type": "integer"}}), obj({"a": {"type": "number"}}))} == {"type_widened"}
+
+
 def test_bound_on_new_branch_is_not_reported():
     base = obj({"id": {"type": "string", "minLength": 1}})
     cand = obj({"id": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "integer", "minimum": 1}]}})
@@ -67,3 +71,19 @@ def test_composite_findings_are_grouped():
     assert g == [{"sdk_version": "1", "finding": "AB", "combines": ["A", "B"], "note": g[0]["note"]}]
     order = [r["finding"] for r in priority(fs, g)]
     assert order.index("AB") > order.index("A")  # combined failures rank below their parts
+
+
+def test_execution_contradicts_safe_rating():
+    from codevow.analysis import analyze
+    from codevow.contracts import Contract
+    from codevow.generate import Case
+    base = obj({"id": {"type": "string"}}, required=["id"], additionalProperties=False)
+    cand = obj({"id": {"type": "string"}, "nick": {"type": "string"}}, required=["id"], additionalProperties=False)
+    contracts = {"baseline": Contract("b", "json-schema", "", base), "candidate": Contract("c", "json-schema", "", cand)}
+    case = Case("c1", {"id": "a", "nick": "x"}, "candidate:boundary", [], {"baseline": False, "candidate": True})
+    finding = {"id": "CV-1", "classification": "confirmed_regression", "sdk_version": "3", "signature": "E[nick:unknown]",
+               "severity": "high", "case_ids": ["c1"], "reproducible": True, "reduced": {"id": "a", "nick": "x"}}
+    a = analyze(contracts, [case], [finding], {"c1": case.body})
+    [ch] = a["contract_changes"]
+    assert ch["kind"] == "property_added" and ch["risk"] == "usually_safe"
+    assert ch["contradicted_by_execution"] is True and ch["failing_findings"] == ["CV-1"]

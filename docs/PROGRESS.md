@@ -131,6 +131,23 @@ Not done in Phase 6:
 - Adapter drafting assistance; historical regression prediction; risk-guided generation experiments.
 - AI inside the web app (explanations are produced on the runner, then uploaded with the results).
 
+## Milestone: validation experiment, technical part (2026-12-15)
+
+Done:
+- `benchmarks/real-packages`: pydantic 1.10.27 / 2.14.4 and marshmallow 3.26.2 / 4.4.0 from PyPI,
+  5 scenarios incl. a control; 6/6 expected findings, 0 unexpected. First real use of PyPI sources
+  (artifact hashes recorded from pip's install report).
+- Shows what a schema diff cannot: a dependency upgrade with an unchanged contract (r5), a
+  "usually safe" field addition that strict decoders reject (r3), silent truncation (r2).
+- Analysis fixes found by it: integer -> number no longer reported as narrowing; unknown-field
+  triggers point at the field; changes rated safe but contradicted by execution are flagged.
+- `docs/validation`: plan with continue/rethink criteria, sourced evidence and competitive notes,
+  interview guide, outreach rules and templates, demo script, pilot offer, tracker.
+
+Not done (needs the founder): contacting maintainers, conversations, trials on real vendor SDKs,
+pilot pricing reactions. Probe of marshmallow 3.26 vs 4.4 found no decoding difference in the
+behaviours tested; marshmallow 2.x cannot be installed on Python 3.12+.
+
 ## Backlog (next, in order)
 
 Phase 7 (enterprise, only after validated demand): more SDK languages, SSO/SCIM, private

@@ -161,8 +161,12 @@ def render(results: dict) -> str:
             out.append("<table><tr><th>Path</th><th>Change</th><th>Risk for clients</th><th>Exercised by this run</th></tr>")
             for c in an["contract_changes"]:
                 ex = {True: "<span class=PASS>yes</span>", False: "<span class=FAIL>NO</span>", None: "n/a"}[c["exercised"]]
+                risk = _e(c["risk"].replace("_", " "))
+                if c.get("contradicted_by_execution"):
+                    risk += (f"<br><strong class=FAIL>but execution found failures here: "
+                             f"{_e(', '.join(c['failing_findings']))}</strong>")
                 out.append(f"<tr><td><code>{_e(c['path'])}</code></td><td>{_e(c['kind'].replace('_', ' '))}: {_e(c['detail'])}</td>"
-                           f"<td>{_e(c['risk'].replace('_', ' '))}</td><td>{ex}</td></tr>")
+                           f"<td>{risk}</td><td>{ex}</td></tr>")
             out.append("</table>")
         else:
             out.append("<p>No differences found between the response schemas.</p>")

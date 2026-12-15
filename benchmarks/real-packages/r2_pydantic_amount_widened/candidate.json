@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "properties": {
+    "amount": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "required": [
+    "amount"
+  ],
+  "additionalProperties": false
+}

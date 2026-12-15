@@ -297,7 +297,7 @@ def benchmark(manifest: Annotated[Path, typer.Argument(exists=True, dir_okay=Fal
                       f"{s['seconds']:.1f}", str(s["max_reduced_bytes"] or "-"))
         out.print(t)
         tot = result["totals"]
-        out.print(f"detected {tot['matched']}/{tot['expected']} seeded behaviours, {tot['unexpected']} unexpected findings, "
+        out.print(f"detected {tot['matched']}/{tot['expected']} expected findings, {tot['unexpected']} unexpected findings, "
                   f"{tot['recommendation_mismatches']} recommendation mismatches, {tot['seconds']:.1f}s")
     raise typer.Exit(EXIT_OK if result["passed"] else EXIT_POLICY)
 

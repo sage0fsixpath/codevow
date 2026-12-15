@@ -1,0 +1,39 @@
+# Real-package benchmark: libraries Python SDKs are built on, installed from PyPI (MIT licensed;
+# installed at run time, nothing vendored). Each expectation records documented library behaviour.
+# Run: codevow benchmark benchmarks/real-packages/manifest.yaml   (needs PyPI access the first time)
+scenarios:
+  - name: r1_pydantic_numeric_id
+    # pydantic 2 no longer coerces int to str (pydantic V2 migration guide); pydantic 1 did.
+    config: r1_pydantic_numeric_id/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "2.14.4", classification: confirmed_regression, signature_contains: "id:string_type"}]
+
+  - name: r2_pydantic_amount_widened
+    # integer -> number: pydantic 2 rejects fractional floats for int fields (int_from_float);
+    # pydantic 1 truncates them silently, caught by the adapter's round-trip expectation.
+    config: r2_pydantic_amount_widened/codevow.yaml
+    recommendation: block
+    expect:
+      - {sdk_version: "1.10.27", classification: confirmed_regression, signature_contains: "SilentChange[amount]"}
+      - {sdk_version: "2.14.4", classification: confirmed_regression, signature_contains: "int_from_float"}
+
+  - name: r3_marshmallow_optional_field_added
+    # marshmallow 3+ schemas default to unknown=RAISE: a new optional response field breaks them,
+    # although a schema diff rates "property added" as usually safe.
+    config: r3_marshmallow_optional_field_added/codevow.yaml
+    recommendation: block
+    expect:
+      - {sdk_version: "3.26.2", classification: confirmed_regression, signature_contains: "Unknown field"}
+      - {sdk_version: "4.4.0", classification: confirmed_regression, signature_contains: "Unknown field"}
+
+  - name: r4_control_unchanged_contract
+    config: r4_control_unchanged_contract/codevow.yaml
+    recommendation: safe_under_tested_conditions
+    expect: []
+
+  - name: r5_dependency_upgrade_same_contract
+    # Same contract on both sides (no schema diff at all); upgrading the SDK's pydantic 1 -> 2 breaks
+    # integer ids the contract always allowed. Classified as an SDK-side regression, not a contract change.
+    config: r5_dependency_upgrade_same_contract/codevow.yaml
+    recommendation: block
+    expect: [{sdk_version: "2.14.4", classification: confirmed_regression, signature_contains: "id:string_type"}]

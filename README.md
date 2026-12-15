@@ -152,6 +152,12 @@ Self-host with `docker compose up` ([docs/self-hosting.md](docs/self-hosting.md)
 [docs/local-development.md](docs/local-development.md); deployment notes:
 [docs/self-hosting.md](docs/self-hosting.md).
 
+## Validation experiment
+
+[docs/validation](docs/validation/README.md): the 14-day plan with stop criteria, public evidence,
+the interview guide, outreach templates, a five-minute demo and a pilot offer. The real-package
+benchmark (`benchmarks/real-packages`) shows breaks a schema diff cannot see.
+
 ## Layout
 
 ```

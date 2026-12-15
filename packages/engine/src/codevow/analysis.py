@@ -73,6 +73,8 @@ def contract_changes(base: dict, cand: dict, path: str = "$") -> list[dict]:
         out.append({"path": at, "kind": kind, "risk": risk, "detail": detail})
 
     added, removed = c["types"] - b["types"], b["types"] - c["types"]
+    if "number" in c["types"]:
+        removed.discard("integer")  # number includes integer: not a narrowing
     if b["types"] and "null" in added:
         add("nullable_added", RISK, "may now be null")
     if b["types"] and added - {"null"}:
@@ -130,6 +132,12 @@ def triggers(body, baseline: Draft202012Validator) -> list[dict]:
             missing = re.findall(r"'([^']+)' is a required property", e.message)
             at = f"{at}.{missing[0]}" if missing else at
             problem = "missing (baseline required it)"
+        elif e.validator == "additionalProperties":
+            # reported at the parent object; point at each unexpected field instead
+            names = re.findall(r"'([^']+)'", e.message.split("(", 1)[-1])
+            for n in names:
+                out.append({"path": f"{at}.{n}", "problem": "field the baseline contract did not allow"})
+            continue
         else:
             problem = f"{e.validator}: {e.message[:200]}"
         out.append({"path": at, "problem": problem})
@@ -201,6 +209,15 @@ def analyze(contracts: dict, cases, findings: list[dict], case_bodies: dict) -> 
         if body is not None and f["classification"] != "environment_failure":
             trig[f["id"]] = triggers(body, base_v)
     grouped = groups(findings)
+    # Execution overrules the static rating: a "usually safe" change where real failures start.
+    failing = {f["id"]: f for f in findings if f["classification"] in ("confirmed_regression", "flaky")}
+    for ch in changes:
+        hits = sorted(fid for fid, ts in trig.items() if fid in failing
+                      and any(t["path"] == ch["path"] or t["path"].startswith(ch["path"] + ".") for t in ts))
+        if hits:
+            ch["failing_findings"] = hits
+            if ch["risk"] == SAFE:
+                ch["contradicted_by_execution"] = True
     return {
         "contract_changes": changes,
         "unexercised_risky_changes": [c for c in changes if c["exercised"] is False],

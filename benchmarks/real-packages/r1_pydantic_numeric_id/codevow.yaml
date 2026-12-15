@@ -1,0 +1,19 @@
+project: real-r1_pydantic_numeric_id
+contract:
+  baseline: ./baseline.json
+  candidate: ./candidate.json
+adapter: ../adapter.py
+adapter_config: {scenario: r1, library: pydantic}
+sdk:
+  package: pydantic
+  versions:
+    - {version: "1.10.27", source: pypi}
+    - {version: "2.14.4", source: pypi}
+execution:
+  max_cases: 60
+  seed: 11
+  timeout_seconds: 30
+  approved_sources: [pypi]
+  cache_dir: ../../.codevow/envs
+policy:
+  block_confirmed_regressions: true

@@ -1,7 +1,8 @@
 import { Bot } from "lucide-react";
 import { Mono } from "./ui";
 
-export interface Change { path: string; kind: string; risk: string; detail: string; exercised: boolean | null }
+export interface Change { path: string; kind: string; risk: string; detail: string; exercised: boolean | null;
+  failing_findings?: string[]; contradicted_by_execution?: boolean }
 export interface Analysis {
   contract_changes: Change[];
   unexercised_risky_changes: Change[];
@@ -30,7 +31,10 @@ export function ContractChanges({ analysis }: { analysis: Analysis }) {
               <tr key={i} className="border-t border-line align-top dark:border-line-d">
                 <td className="py-2"><Mono>{c.path}</Mono></td>
                 <td>{c.kind.replaceAll("_", " ")}<div className="text-xs text-slate dark:text-slate-d">{c.detail}</div></td>
-                <td>{c.risk === "may_break_clients" ? "May break clients" : "Usually safe"}</td>
+                <td>{c.risk === "may_break_clients" ? "May break clients" : "Usually safe"}
+                  {c.contradicted_by_execution ? (
+                    <div className="text-xs font-medium text-fail-text dark:text-fail-d">but execution found failures here: {c.failing_findings?.join(", ")}</div>
+                  ) : null}</td>
                 <td>{c.exercised === null ? <span className="text-slate dark:text-slate-d">n/a</span>
                   : c.exercised ? <span className="text-pass-text dark:text-pass-d">Yes</span>
                     : <span className="font-medium text-fail-text dark:text-fail-d">No</span>}</td>

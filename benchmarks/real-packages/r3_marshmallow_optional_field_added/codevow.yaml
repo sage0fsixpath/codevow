@@ -1,0 +1,19 @@
+project: real-r3_marshmallow_optional_field_added
+contract:
+  baseline: ./baseline.json
+  candidate: ./candidate.json
+adapter: ../adapter.py
+adapter_config: {scenario: r3, library: marshmallow}
+sdk:
+  package: marshmallow
+  versions:
+    - {version: "3.26.2", source: pypi}
+    - {version: "4.4.0", source: pypi}
+execution:
+  max_cases: 60
+  seed: 11
+  timeout_seconds: 30
+  approved_sources: [pypi]
+  cache_dir: ../../.codevow/envs
+policy:
+  block_confirmed_regressions: true
