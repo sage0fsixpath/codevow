@@ -143,8 +143,10 @@ def team(env, results):
 
 def test_upload_payload_has_no_local_paths(team, results):
     payload = json.dumps(build_payload(results, "payments"))
-    assert str(EXAMPLE) not in payload and str(EXAMPLE).replace("\\", "\\\\") not in payload
-    assert os.path.expanduser("~").replace("\\", "\\\\") not in payload
+    for p in (str(EXAMPLE), str(ROOT), os.path.expanduser("~")):
+        for form in (p, p.replace("\\", "/"), p.replace("\\", "\\\\")):
+            assert form not in payload, form
+    assert "file:" not in payload
 
 
 def test_blocked_upload_notifies_and_emails_opted_in(team):

@@ -100,7 +100,7 @@ def prepare(package: str, version: str, source: str, *, config_dir: Path, cache_
         env.python = py
         env.artifact_sha256 = identity if kind == "local" else _report_hash(report, package)
         env.freeze = subprocess.run([py, "-m", "pip", "freeze", "--disable-pip-version-check"],
-                                    capture_output=True, text=True, timeout=120).stdout.split()
+                                    capture_output=True, text=True, timeout=120).stdout.splitlines()
         env.status = "ready"
         marker.write_text(json.dumps(asdict(env), indent=2), encoding="utf-8")
     except (subprocess.SubprocessError, OSError) as e:

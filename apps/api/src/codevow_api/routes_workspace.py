@@ -24,6 +24,18 @@ from .notify import notify
 from .security import new_token, token_hash
 
 router = APIRouter(prefix="/api/v1", tags=["workspace"])
+
+def clean_freeze(freeze: list[str]) -> list[str]:
+    """`pkg @ file:///home/alice/...` -> `pkg @ <local>`. Also repairs older whitespace-split entries."""
+    out = []
+    for e in freeze:
+        if e == "@" or e.startswith("file:"):
+            if e.startswith("file:") and out:
+                out[-1] = f"{out[-1]} @ <local>"
+            continue
+        out.append(e.split(" @ file:")[0] + " @ <local>" if " @ file:" in e else e)
+    return out
+
 # Absolute paths (Windows drive or POSIX home/system roots) reduced to their file name.
 _PATH = re.compile(r"(?:(?<![A-Za-z])[A-Za-z]:[\\/]|/(?:home|Users|root|tmp|var|opt|usr|private|mnt|srv|workspace)/)[^\s\"'<>|]*")
 
@@ -83,6 +95,7 @@ def _strip_local_paths(results: dict) -> dict:
         e.pop("path", None)
         e.pop("python", None)
         e["source"] = "pypi" if e.get("source_kind") == "pypi" else PurePath(e.get("source", "")).name
+        e["freeze"] = clean_freeze(e.get("freeze", []))
     for f in r.get("findings", []):
         f["regression_test"] = PurePath(f.get("regression_test") or "").name
     scrub_paths(r)  # also covers runs uploaded by older CLIs
