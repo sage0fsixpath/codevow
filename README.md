@@ -6,14 +6,14 @@ Codevow runs your real SDK versions against schema-valid API responses, finds th
 disagree, shrinks each failure to a small reproducer and writes a regression test for it.
 Verdicts come from observed execution, not from predictions.
 
-> Status: **v0.1.0, alpha** ([changelog](CHANGELOG.md)). The engine and `codevow` CLI work end to end
+> Status: **v0.1.1, alpha** ([changelog](CHANGELOG.md)). The engine and `codevow` CLI work end to end
 > for Python and JavaScript/TypeScript SDKs ([docs/javascript.md](docs/javascript.md)), with a GitHub
 > Action and a self-hostable team web app. Maturity per feature: [docs/feature-maturity.md](docs/feature-maturity.md).
 
 Install the CLI (not on PyPI yet):
 
 ```powershell
-pip install "git+https://github.com/sage0fsixpath/codevow@v0.1.0#subdirectory=packages/engine"
+pip install "git+https://github.com/sage0fsixpath/codevow@v0.1.1#subdirectory=packages/engine"
 ```
 
 ## Five-minute example

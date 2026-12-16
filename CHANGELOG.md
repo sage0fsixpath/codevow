@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 (2026-12-16)
 - Licensed under the Apache License 2.0 (`LICENSE`, `NOTICE`); package metadata declares `Apache-2.0`
   and the Python distributions include the license text.
 

@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Baseline (base branch)
-        uses: sage0fsixpath/codevow@v0.1.0   # or pin the commit SHA of the tag
+        uses: sage0fsixpath/codevow@v0.1.1   # or pin the commit SHA of the tag
         with:
           config: base/codevow.yaml
           output-dir: codevow-base
@@ -45,7 +45,7 @@ jobs:
           upload-artifact: "false"
 
       - name: Pull request
-        uses: sage0fsixpath/codevow@v0.1.0
+        uses: sage0fsixpath/codevow@v0.1.1
         with:
           config: codevow.yaml
           baseline-run: codevow-base
