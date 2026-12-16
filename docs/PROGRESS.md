@@ -131,6 +131,23 @@ Not done in Phase 6:
 - Adapter drafting assistance; historical regression prediction; risk-guided generation experiments.
 - AI inside the web app (explanations are produced on the runner, then uploaded with the results).
 
+## Milestone: Phase 7.2, OIDC single sign-on (2026-12-16)
+
+Done:
+- Per-organization OpenID Connect connection (owners), discovery and JWKS fetched through an
+  SSRF guard (https, public addresses, no redirects, 1 MiB cap), client secret encrypted with
+  `CODEVOW_SECRET_KEY` (new dependency: `cryptography`).
+- Authorization code + PKCE, browser-bound state cookie, nonce, single-use attempts; RS256/PS256/ES256
+  signature verification with key rotation; issuer, audience, azp, expiry checks.
+- Subject-based identity links; explicit linking by signed-in users; invitation-gated sign-up; no
+  account takeover by email claims (tested); optional "SSO required" with owner break-glass.
+- Web: SSO sign-in, owner settings panel, linked sign-ins on the account page, guidance on
+  `sso_required` errors. `scripts/dev-oidc-provider.py` for local demos.
+- 17 tests against a fake provider (real RSA signatures); browser check through the Next.js proxy:
+  configure, link, sign out, sign in with SSO only.
+
+Next Phase 7 items: hardened container runner, organization-wide policy defaults, SAML/SCIM on demand.
+
 ## Milestone: Phase 7.1, JavaScript/TypeScript SDKs (2026-12-15)
 
 Started on request before the validation experiment produced demand evidence (the spec puts

@@ -99,9 +99,12 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
 
 export function ErrorBox({ error }: { error: ApiError | Error | null }) {
   if (!error) return null;
+  const sso = "code" in error && error.code === "sso_required";
+  const org = sso && typeof window !== "undefined" ? window.location.pathname.split("/")[2] : "";
   return (
     <div role="alert" className="rounded border border-fail/40 bg-fail/5 px-3 py-2 text-sm text-fail-text dark:text-fail-d">
       {error.message}
+      {sso ? <> <a className="underline" href={`/signin?sso_org=${encodeURIComponent(org)}`}>Sign in with SSO</a></> : null}
     </div>
   );
 }

@@ -25,6 +25,7 @@ from .routes_account import router as account_router
 from .routes_auth import router as auth_router
 from .routes_orgs import router as orgs_router
 from .routes_runs import router as runs_router
+from .routes_sso import router as sso_router
 from .routes_workspace import purge
 from .routes_workspace import router as workspace_router
 
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None, mailer: Mailer | None = None) -
     app.include_router(auth_router)
     app.include_router(account_router)
     app.include_router(workspace_router)
+    app.include_router(sso_router)
     app.include_router(orgs_router)
     app.include_router(runs_router)
     return app

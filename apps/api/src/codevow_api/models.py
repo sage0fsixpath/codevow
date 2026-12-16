@@ -39,6 +39,8 @@ class UserSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
     revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    # Set when the session came from an organization's single sign-on (used to enforce "SSO required").
+    sso_connection_id: Mapped[str | None] = mapped_column(ForeignKey("sso_connections.id", ondelete="SET NULL"))
 
 
 class Organization(Base):
@@ -207,3 +209,46 @@ class BillingEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON)
     received_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
     outcome: Mapped[str] = mapped_column(String(200), default="")
+
+
+class SSOConnection(Base):
+    """One OpenID Connect identity provider per organization. The client secret is stored encrypted."""
+    __tablename__ = "sso_connections"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), unique=True)
+    issuer: Mapped[str] = mapped_column(String(500))
+    client_id: Mapped[str] = mapped_column(String(300))
+    client_secret_enc: Mapped[str] = mapped_column(Text)
+    authorization_endpoint: Mapped[str] = mapped_column(String(1000))
+    token_endpoint: Mapped[str] = mapped_column(String(1000))
+    jwks_uri: Mapped[str] = mapped_column(String(1000))
+    jwks: Mapped[dict] = mapped_column(JSON, default=dict)
+    sso_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class SSOIdentity(Base):
+    """Links a provider's stable subject to a Codevow user. Never matched by email."""
+    __tablename__ = "sso_identities"
+    __table_args__ = (UniqueConstraint("connection_id", "subject"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    connection_id: Mapped[str] = mapped_column(ForeignKey("sso_connections.id", ondelete="CASCADE"))
+    subject: Mapped[str] = mapped_column(String(300))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(320), default="")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+
+
+class SSOLogin(Base):
+    """One sign-in attempt: state (hashed), nonce and PKCE verifier, valid for 10 minutes, used once."""
+    __tablename__ = "sso_logins"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    state_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    nonce: Mapped[str] = mapped_column(String(100))
+    code_verifier: Mapped[str] = mapped_column(String(200))
+    connection_id: Mapped[str] = mapped_column(ForeignKey("sso_connections.id", ondelete="CASCADE"))
+    link_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime())
+    used_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

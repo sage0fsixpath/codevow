@@ -30,6 +30,7 @@ Operations, backups and runbooks: [operations.md](operations.md).
 | `CODEVOW_BILLING_MODE` | `off` (default, no plan limits) or `enforce` |
 | `CODEVOW_BILLING_WEBHOOK_SECRET` | enables the signed billing webhook (see below) |
 | `CODEVOW_METRICS_TOKEN` | enables `/api/v1/metrics` with this bearer token |
+| `CODEVOW_SECRET_KEY` | Fernet key that encrypts identity provider secrets; required for single sign-on ([sso.md](sso.md)) |
 
 Apply migrations before each deploy: `codevow-api migrate`. Expose only the web app publicly; keep
 the API reachable from the web server (and from runners, through the web app's `/api` proxy).

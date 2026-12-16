@@ -32,6 +32,7 @@ services:
       CODEVOW_SMTP_FROM: ${CODEVOW_SMTP_FROM:-}
       CODEVOW_BILLING_MODE: ${CODEVOW_BILLING_MODE:-off}
       CODEVOW_METRICS_TOKEN: ${CODEVOW_METRICS_TOKEN:-}
+      CODEVOW_SECRET_KEY: ${CODEVOW_SECRET_KEY:-}
     depends_on: { db: { condition: service_healthy } }
 
   api:

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Logo, SignOut } from "@/components/shell";
+import { LinkedSignIns } from "@/components/sso";
 import { useSession } from "@/components/session";
 import { Button, ErrorBox, Field, Panel, Skeleton, ThemeToggle } from "@/components/ui";
 import { api, ApiError, fmtDate, setCsrf, useApi } from "@/lib/api";
@@ -71,6 +72,8 @@ export default function Account() {
             </div>
           ) : null}
         </Panel>
+
+        <LinkedSignIns />
 
         <Panel title="Signed-in sessions">
           <ErrorBox error={sessions.error} />

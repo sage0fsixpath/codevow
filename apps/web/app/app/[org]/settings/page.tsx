@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Crumbs } from "@/components/shell";
+import { SsoSettings } from "@/components/sso";
 import { useRole, useSession } from "@/components/session";
 import { Button, ErrorBox, Field, Panel, Skeleton } from "@/components/ui";
 import { api, ApiError, useApi } from "@/lib/api";
@@ -61,6 +62,8 @@ export default function Settings() {
             </form>
           )}
         </Panel>
+
+        <SsoSettings org={org} />
 
         <Panel title="Your data">
           <p className="text-sm">Download everything this organization stores: members, projects, every uploaded run, exceptions and the audit log, as JSON.</p>

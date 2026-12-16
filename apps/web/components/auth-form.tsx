@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api, ApiError, setCsrf } from "@/lib/api";
 import type { Me } from "@/lib/types";
 import { Logo } from "./shell";
+import { SSO_ERRORS, SsoSignIn } from "./sso";
 import { Button, ErrorBox, Field } from "./ui";
 
 export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
@@ -18,6 +19,7 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
   // Only same-site paths: never redirect to an attacker-supplied URL.
   const next = params.get("next");
   const target = next && /^\/(app|invite)(\/|\?|$)/.test(next) ? next : "/app";
+  const ssoError = params.get("sso_error");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,7 +65,13 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
             : <>New to Codevow? <Link className="text-signal underline dark:text-signal-d" href={`/signup${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Create an account</Link></>}
         </p>
         {!signup ? (
-          <p className="mt-2 text-sm"><Link className="text-signal underline dark:text-signal-d" href="/forgot-password">Forgot your password?</Link></p>
+          <>
+            <p className="mt-2 text-sm"><Link className="text-signal underline dark:text-signal-d" href="/forgot-password">Forgot your password?</Link></p>
+            <div className="mt-8 border-t border-line pt-6 dark:border-line-d">
+              {ssoError ? <p role="alert" className="mb-3 text-sm text-fail-text dark:text-fail-d">{SSO_ERRORS[ssoError] ?? "Single sign-on failed. Try again."}</p> : null}
+              <SsoSignIn initialOrg={params.get("sso_org") ?? ""} />
+            </div>
+          </>
         ) : null}
       </div>
     </main>

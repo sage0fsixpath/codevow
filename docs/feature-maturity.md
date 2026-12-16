@@ -30,7 +30,8 @@
 | Billing provider integration, checkout | Planned (not activated) |
 | Data export, deletion, retention purge | Alpha |
 | Docker Compose self-hosting, metrics, runbooks | Alpha (CI smoke-tested, not run in production) |
-| SSO, SCIM, MFA | Planned |
+| OIDC single sign-on (per organization, optional enforcement) | Alpha |
+| SAML, SCIM, MFA | Planned |
 | Runner job leasing / heartbeats | Planned |
 | Deterministic analysis (contract diff, coverage, triggers, grouping) | Alpha |
 | Priority score | Experimental |

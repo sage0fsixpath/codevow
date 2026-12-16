@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import utcnow
-from .models import AuditEvent, Membership, Organization, Runner, User, UserSession
+from .models import AuditEvent, Membership, Organization, Runner, SSOConnection, User, UserSession
 from .security import token_hash
 
 SESSION_COOKIE = "codevow_session"
@@ -40,6 +40,10 @@ class Settings:
     # off: self-hosted, no plan limits. enforce: hosted service applies plan entitlements.
     billing_mode: str = field(default_factory=lambda: os.environ.get("CODEVOW_BILLING_MODE", "off"))
     billing_webhook_secret: str = field(default_factory=lambda: os.environ.get("CODEVOW_BILLING_WEBHOOK_SECRET", ""))
+    # Encrypts identity provider client secrets (Fernet key). Required to configure single sign-on.
+    secret_key: str = field(default_factory=lambda: os.environ.get("CODEVOW_SECRET_KEY", ""))
+    # Development and tests only: allow http and private addresses for identity providers.
+    allow_insecure_idp: bool = field(default_factory=lambda: os.environ.get("CODEVOW_ALLOW_INSECURE_IDP", "false") == "true")
     # /api/v1/metrics is disabled unless a token is set.
     metrics_token: str = field(default_factory=lambda: os.environ.get("CODEVOW_METRICS_TOKEN", ""))
 
@@ -80,6 +84,7 @@ def current_auth(request: Request, db: Session = Depends(get_db)) -> tuple[UserS
     if now - sess.last_seen_at > timedelta(minutes=5):
         sess.last_seen_at = now
         db.commit()
+    user.session_sso_connection_id = sess.sso_connection_id  # transient: read by require_org
     return sess, user
 
 
@@ -94,6 +99,10 @@ def require_org(db: Session, user: User, slug: str, permission: str = "read") ->
         raise error(404, "not_found", "Organization not found.")
     if row[1].role not in PERMISSIONS[permission]:
         raise error(403, "forbidden", f"Your role ({row[1].role}) cannot do this.")
+    conn = db.scalar(select(SSOConnection).where(SSOConnection.org_id == row[0].id, SSOConnection.sso_required.is_(True)))
+    # Owners keep password access as a break-glass route if the identity provider is down or misconfigured.
+    if conn is not None and row[1].role != "owner" and getattr(user, "session_sso_connection_id", None) != conn.id:
+        raise error(403, "sso_required", "This organization requires single sign-on. Sign in with SSO to continue.")
     return row[0], row[1]
 
 
