@@ -4,6 +4,8 @@
   "description": "Synthetic payment SDK used by the Codevow JavaScript example. Not a real product.",
   "type": "module",
   "main": "index.js",
-  "license": "MIT",
-  "dependencies": { "zod": "4.6.7" }
+  "license": "Apache-2.0",
+  "dependencies": {
+    "zod": "4.6.7"
+  }
 }

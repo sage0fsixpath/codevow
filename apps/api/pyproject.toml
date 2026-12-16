@@ -7,6 +7,8 @@ name = "codevow-api"
 version = "0.1.0"
 description = "Codevow control plane: organizations, projects, runners and result history."
 requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = [
   "fastapi==0.168.1",
   "sqlalchemy==2.1.10",

@@ -168,6 +168,10 @@ benchmark (`benchmarks/real-packages`) shows breaks a schema diff cannot see.
 [qdrant-client against Qdrant server 1.20](docs/case-studies/qdrant.md): three real client releases,
 real server spec change, findings verified by hand, limits stated.
 
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
 ## Layout
 
 ```

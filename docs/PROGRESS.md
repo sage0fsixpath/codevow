@@ -242,4 +242,3 @@ Carried over (not done in Phase 2):
 - `format` values are only asserted where jsonschema has a checker installed (`date-time` needs
   `rfc3339-validator`); unasserted formats are listed in the report.
 - Not a sandbox (see threat model). No container runner yet.
-- No LICENSE chosen yet: founder decision.
