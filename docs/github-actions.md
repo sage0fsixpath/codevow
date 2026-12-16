@@ -8,7 +8,7 @@ permissions:
 steps:
   - uses: actions/checkout@<sha>
     with: {persist-credentials: false}
-  - uses: sage0fsixpath/codevow@main   # pin a release tag or commit SHA once one exists
+  - uses: sage0fsixpath/codevow@v0.1.0   # or pin the commit SHA of the tag
     with:
       config: codevow.yaml
 ```

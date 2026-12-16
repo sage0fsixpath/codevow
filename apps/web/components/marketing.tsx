@@ -26,7 +26,7 @@ export function SiteFooter() {
         <span>Know what breaks before you ship.</span>
         <Link className="hover:underline" href="/security">Security and disclosure</Link>
         <a className="hover:underline" href="https://github.com/sage0fsixpath/codevow">Source</a>
-        <span className="ml-auto font-mono text-xs">0.1.0.dev0 · alpha</span>
+        <span className="ml-auto font-mono text-xs">0.1.0 · alpha</span>
       </div>
     </footer>
   );

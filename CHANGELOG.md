@@ -1,25 +1,41 @@
 # Changelog
 
-## 0.1.0.dev0 (unreleased)
-- Case study on qdrant-client; root-cause table, union-aware pydantic signatures, reduction budget
-  (`execution.max_reductions`), well-formed values for known string formats, OpenAPI 3.0 bare-nullable notes.
-- Phase 7.2: OpenID Connect single sign-on per organization (PKCE, signed ID tokens, subject-based
-  linking, invitation-gated sign-up, optional enforcement with owner break-glass), dev provider script.
-- Phase 7.1: JavaScript/TypeScript SDK support (npm environments without install scripts, Node
-  worker, `node:test` regression tests, `examples/js-payment-api`); mock responses carry `raw_body`.
-- Phase 6: deterministic analysis (contract diff, coverage, triggers, grouping, priority), optional
-  local-first `codevow explain`, history insights.
-- Fix: uploads no longer include local `file://` paths from pip freeze.
-- Phase 5: email verification, password reset, invitations, notifications, shared report links,
-  exception registry with approval and `codevow exceptions pull`, plans/usage/limits, signed billing
-  webhook (inactive), data export/deletion/retention, Docker Compose deployment, metrics, runbooks.
-- Phase 4: control plane API (auth, organizations, roles, runners, ingestion, releases, audit log),
-  `codevow upload`, and the Next.js web app with dashboard, matrix and finding explorer.
-- Phase 3: release policy engine with expiring exceptions, `--baseline` and `compare`, GitHub
-  Action, CI for Codevow (tests on Linux + Windows, benchmark, Action self-test, pip-audit).
-- Phase 2: `codevow` CLI, replay, JUnit/Markdown/SARIF export, strict config, redaction,
-  seeded-defect benchmark (13 scenarios).
-- Fix: failed environments are no longer used as a passing reference when classifying.
-- Phase 1 engine: contract parsing, seeded case generation, per-version SDK environments, worker
-  execution, differential classification, failure minimization, verified regression tests, HTML report.
-- Example: `examples/payment-api`.
+## 0.1.0 (2026-12-16)
+
+First public release. Alpha: interfaces may change; see `docs/feature-maturity.md`.
+
+### Engine and CLI (`packages/engine`, `codevow`)
+- Runs real SDK versions (Python, and JavaScript/TypeScript via Node) against schema-valid responses
+  generated from OpenAPI 3.0/3.1 or JSON Schema contracts; classifies disagreements; reduces each
+  failure to a small reproducer; writes and verifies a regression test (pytest or `node:test`).
+- Release policy with expiring, owned exceptions; `--baseline` and `compare` for base-branch runs.
+- Deterministic analysis: contract changes with client risk, coverage of risky changes, triggering
+  paths, root causes across findings and versions, experimental priority score.
+- Reports: HTML, JSON, Markdown, JUnit XML, SARIF. Commands: `init`, `doctor`, `validate`, `run`,
+  `replay`, `compare`, `report`, `export`, `upload`, `exceptions pull`, `explain` (optional, local-first
+  AI hypotheses), `benchmark`, `version`.
+- Isolation: one environment per SDK version, minimal environment variables, best-effort network
+  block, npm installs without lifecycle scripts. Not a security sandbox.
+
+### Control plane and web app (`apps/api`, `apps/web`)
+- Accounts (email verification, password reset), OIDC single sign-on per organization, organizations
+  with six roles and invitations, projects, runner tokens, result upload, compatibility matrix,
+  finding explorer, releases, insights, notifications, expiring share links, exception approvals,
+  plans and usage (billing not active), data export and deletion, retention, audit log.
+- Self-hosting with Docker Compose and PostgreSQL; metrics endpoint; operations runbook.
+
+### Integrations and evidence
+- GitHub Action (`uses: sage0fsixpath/codevow@v0.1.0`) and an example pull-request workflow.
+- Seeded-defect benchmark (12/12 expected findings) and real-package benchmark (6/6, pydantic and
+  marshmallow from PyPI); case study on qdrant-client.
+
+### Fixes since development started
+- Failed environments are no longer used as a passing reference when classifying.
+- Uploads no longer include local `file://` paths from pip freeze or tracebacks.
+- Union-aware default signature for pydantic errors; known string formats get well-formed values;
+  OpenAPI 3.0 bare `nullable` read as null and noted.
+
+### Known limitations
+- No license file yet: the code is published but not licensed for reuse until one is chosen.
+- Not published to PyPI or npm; install from the repository (see README).
+- AI explanations not evaluated with real models; SSO tested against fake and development providers only.

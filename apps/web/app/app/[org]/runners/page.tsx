@@ -98,7 +98,7 @@ export default function Runners() {
       <Panel title="Run a test and upload it" className="mt-6">
         <div id="run" className="scroll-mt-20 space-y-3 text-sm">
           <p>On the runner, with Python 3.11+:</p>
-          <pre className="overflow-auto rounded bg-ink p-3 font-mono text-xs leading-relaxed text-[#e8ebef]">{`pip install "git+https://github.com/sage0fsixpath/codevow#subdirectory=packages/engine"
+          <pre className="overflow-auto rounded bg-ink p-3 font-mono text-xs leading-relaxed text-[#e8ebef]">{`pip install "git+https://github.com/sage0fsixpath/codevow@v0.1.0#subdirectory=packages/engine"
 codevow init            # writes codevow.yaml and an adapter template
 codevow validate codevow.yaml
 codevow run codevow.yaml --out codevow-results
