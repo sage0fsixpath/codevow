@@ -50,6 +50,13 @@ def _summary(r: dict) -> None:
                   str(len(f["case_ids"])))
     out.print(t if r["findings"] else f"{r['project']}: no findings under the tested conditions "
                                       f"({r['recommendation'].replace('_', ' ')})")
+    causes = ((r.get("intelligence") or {}).get("analysis") or {}).get("root_causes") or []
+    if len(causes) > 1 or (causes and len(r["findings"]) > len(causes)):
+        out.print("Root causes (cases per SDK version):")
+        for rc in causes[:10]:
+            out.print(f"  {rc['cause']}  " + ", ".join(f"{v} ({n})" for v, n in rc["versions"].items()))
+        if len(causes) > 10:
+            out.print(f"  ... {len(causes) - 10} more in the report")
 
 
 def _execute(config: Path, out_dir: Optional[Path], as_json: bool, quiet: bool, replay_of: dict | None = None,

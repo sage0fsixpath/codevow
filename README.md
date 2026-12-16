@@ -159,6 +159,11 @@ Self-host with `docker compose up` ([docs/self-hosting.md](docs/self-hosting.md)
 the interview guide, outreach templates, a five-minute demo and a pilot offer. The real-package
 benchmark (`benchmarks/real-packages`) shows breaks a schema diff cannot see.
 
+## Case study
+
+[qdrant-client against Qdrant server 1.20](docs/case-studies/qdrant.md): three real client releases,
+real server spec change, findings verified by hand, limits stated.
+
 ## Layout
 
 ```

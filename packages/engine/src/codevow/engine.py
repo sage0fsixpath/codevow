@@ -36,7 +36,7 @@ LIMITATIONS = [
 
 
 TOP_KEYS = {"project", "contract", "adapter", "adapter_config", "sdk", "execution", "comparison", "policy", "redaction"}
-EXEC_KEYS = {"timeout_seconds", "max_cases", "seed", "repeat_failures", "reduction_budget", "approved_sources",
+EXEC_KEYS = {"timeout_seconds", "max_cases", "seed", "repeat_failures", "reduction_budget", "max_reductions", "approved_sources",
              "cache_dir", "python"}
 
 
@@ -81,7 +81,7 @@ def load_config(path: str | Path) -> dict:
         raise ConfigError(f"{path}: unknown execution key(s) {sorted(set(ex) - EXEC_KEYS)}; allowed: {sorted(EXEC_KEYS)}")
     for key, default, lo, hi in (("timeout_seconds", 30, 1, 3600), ("max_cases", 200, 1, 10_000),
                                  ("seed", 0, -(2**63), 2**63), ("repeat_failures", 3, 1, 20),
-                                 ("reduction_budget", 300, 0, 10_000)):
+                                 ("reduction_budget", 300, 0, 10_000), ("max_reductions", 20, 0, 10_000)):
         val = ex.setdefault(key, default)
         if not isinstance(val, int) or isinstance(val, bool) or not lo <= val <= hi:
             raise ConfigError(f"{path}: execution.{key} must be an integer in [{lo}, {hi}]")
@@ -203,6 +203,10 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
         ref_version = next((v for v in versions if v in workers), None)
         tol, ignore = comparison.get("float_tolerance", 0) or 0, comparison.get("ignore_paths") or []
 
+        # Reduction and regression tests cost the most: spend them on the most severe, widest findings first.
+        weight = {"high": 3, "medium": 2, "low": 1, "info": 0}
+        to_reduce = {f.id for f in sorted(findings, key=lambda f: (-weight.get(f.severity, 0), -len(f.case_ids), f.id))
+                     [:ex["max_reductions"]]}
         for f in findings:
             if f.classification in ("environment_failure", "inconclusive"):
                 f.explanation = _explain(f, package, outcomes, by_id)
@@ -230,7 +234,9 @@ def run(config_path: str | Path, out_dir: str | Path | None = None, log=print,
                 f.classification, f.severity = "flaky", "medium"
 
             role = "candidate" if case.valid_under.get("candidate") else "baseline"
-            if f.reproducible:
+            if f.reproducible and f.id not in to_reduce:
+                f.reduction = {"skipped": f"over execution.max_reductions ({ex['max_reductions']})"}
+            elif f.reproducible:
                 red = minimize(case.body, fails, validators[role].is_valid, budget=ex["reduction_budget"])
                 f.reduced = red.reduced
                 f.reduction = {"steps": red.steps, "executions": red.executions,
@@ -343,7 +349,8 @@ def _results(cfg, run_id, started, op_label, package, contracts, gen, envs, outc
         "recommendation": rec,
         "summary": {"cases": len(gen.cases), "executions": sum(w.executions for w in workers.values()),
                     "invalid_filtered": gen.invalid_filtered, "by_classification": by_cls},
-        "contracts": {role: {"path": c.path, "kind": c.kind, "sha256": c.sha256, "unsupported": c.unsupported}
+        "contracts": {role: {"path": c.path, "kind": c.kind, "sha256": c.sha256, "unsupported": c.unsupported,
+                             "notes": c.notes}
                       for role, c in contracts.items()},
         "coverage": gen.coverage,
         "environments": [asdict(e) for e in envs],

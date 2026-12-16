@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.1.0.dev0 (unreleased)
+- Case study on qdrant-client; root-cause table, union-aware pydantic signatures, reduction budget
+  (`execution.max_reductions`), well-formed values for known string formats, OpenAPI 3.0 bare-nullable notes.
 - Phase 7.2: OpenID Connect single sign-on per organization (PKCE, signed ID tokens, subject-based
   linking, invitation-gated sign-up, optional enforcement with owner break-glass), dev provider script.
 - Phase 7.1: JavaScript/TypeScript SDK support (npm environments without install scripts, Node

@@ -79,6 +79,11 @@ def to_markdown(r: dict) -> str:
                 lines += [f"<details><summary>{f['id']}: reduced response</summary>", "", "```json",
                           json.dumps(f["reduced"], indent=2, ensure_ascii=False), "```", "", "</details>", ""]
     an = (r.get("intelligence") or {}).get("analysis")
+    if an and an.get("root_causes"):
+        lines += ["**Root causes** (cases per SDK version):", ""]
+        lines += [f"- `{_cell(rc['cause'])}`: " + ", ".join(f"{_cell(v)} ({n})" for v, n in rc["versions"].items())
+                  for rc in an["root_causes"][:10]]
+        lines += ([f"- ... {len(an['root_causes']) - 10} more"] if len(an["root_causes"]) > 10 else []) + [""]
     if an and an["unexercised_risky_changes"]:
         lines += ["**Not exercised by this run:** " + ", ".join(
             f"`{_cell(c['path'])}` ({c['kind'].replace('_', ' ')})" for c in an["unexercised_risky_changes"]), ""]

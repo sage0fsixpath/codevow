@@ -94,6 +94,8 @@ def render(results: dict) -> str:
                "<th>Coverage tags exercised</th><th>Not targeted by generator</th></tr>")
     for role, c in r["contracts"].items():
         uns = "<ul>" + "".join(f"<li><code>{_e(u)}</code></li>" for u in c["unsupported"]) + "</ul>" if c["unsupported"] else "none"
+        if c.get("notes"):
+            uns += "<p><strong>Interpretation notes:</strong></p><ul>" + "".join(f"<li><code>{_e(n)}</code></li>" for n in c["notes"]) + "</ul>"
         out.append(f"<tr><td>{_e(role)}</td><td><code>{_e(c['path'])}</code></td><td>{_e(c['kind'])}</td>"
                    f"<td><code>{_e(c['sha256'][:16])}</code></td><td>{len(r['coverage'].get(role, []))}</td><td>{uns}</td></tr>")
     out.append(f"</table><p class='muted'>{_e(r['summary']['invalid_filtered'])} generated values were rejected by "
@@ -156,7 +158,17 @@ def render(results: dict) -> str:
     an = (r.get("intelligence") or {}).get("analysis")
     if an:
         out.append("<h2>Analysis (deterministic)</h2><p class='muted'>Computed from the contracts and observed results; "
-                   "no model involved.</p><h3>Contract changes</h3>")
+                   "no model involved.</p>")
+        if an.get("root_causes"):
+            out.append("<h3>Root causes</h3><p class='muted'>Each failing field once, across findings and SDK versions "
+                       "(cases per version).</p><table><tr><th>Cause</th><th>Affected versions</th><th>Findings</th></tr>")
+            for rc in an["root_causes"][:30]:
+                vs = ", ".join(f"{_e(v)} ({n})" for v, n in rc["versions"].items())
+                out.append(f"<tr><td><code>{_e(rc['cause'])}</code></td><td>{vs}</td><td>{len(rc['findings'])}</td></tr>")
+            out.append("</table>")
+            if len(an["root_causes"]) > 30:
+                out.append(f"<p class='muted'>{len(an['root_causes']) - 30} more in results.json.</p>")
+        out.append("<h3>Contract changes</h3>")
         if an["contract_changes"]:
             out.append("<table><tr><th>Path</th><th>Change</th><th>Risk for clients</th><th>Exercised by this run</th></tr>")
             for c in an["contract_changes"]:

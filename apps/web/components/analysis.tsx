@@ -3,7 +3,9 @@ import { Mono } from "./ui";
 
 export interface Change { path: string; kind: string; risk: string; detail: string; exercised: boolean | null;
   failing_findings?: string[]; contradicted_by_execution?: boolean }
+export interface RootCause { cause: string; versions: Record<string, number>; findings: string[]; classifications: string[] }
 export interface Analysis {
+  root_causes?: RootCause[];
   contract_changes: Change[];
   unexercised_risky_changes: Change[];
   triggers: Record<string, { path: string; problem: string }[]>;
@@ -14,6 +16,30 @@ export interface AI {
   label: string; provider: string; model: string; generated_at: string; audience: string; summary: string;
   findings: { id: string; likely_cause: string; suggested_fix: string; confidence: string }[];
   suggested_tests: { description: string; example_response: unknown; valid_under_candidate: boolean | null }[];
+}
+
+export function RootCauses({ analysis }: { analysis: Analysis }) {
+  const rows = analysis.root_causes ?? [];
+  if (!rows.length) return null;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-slate dark:text-slate-d">
+          <tr><th className="py-1.5 font-medium">Cause</th><th className="font-medium">Affected SDK versions (cases)</th><th className="font-medium">Findings</th></tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, 30).map((r) => (
+            <tr key={r.cause} className="border-t border-line align-top dark:border-line-d">
+              <td className="max-w-md break-all py-2"><Mono>{r.cause}</Mono></td>
+              <td>{Object.entries(r.versions).map(([v, n]) => <span key={v} className="mr-3 whitespace-nowrap"><Mono>{v}</Mono> ({n})</span>)}</td>
+              <td className="tabular">{r.findings.length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > 30 ? <p className="mt-1 text-xs text-slate dark:text-slate-d">{rows.length - 30} more in the run's results.</p> : null}
+    </div>
+  );
 }
 
 export function ContractChanges({ analysis }: { analysis: Analysis }) {

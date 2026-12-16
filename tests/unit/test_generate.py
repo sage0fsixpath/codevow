@@ -61,3 +61,10 @@ def test_examples_make_pattern_fields_possible():
         "code": {"type": "string", "pattern": "^Z{3}$", "examples": ["ZZZ"]}}}
     res = generate_cases({"baseline": Contract("p", "json-schema", "", s), "candidate": Contract("p", "json-schema", "", s)}, 0, 20)
     assert {"code": "ZZZ"} in [c.body for c in res.cases]
+
+
+def test_known_formats_only_produce_well_formed_values():
+    from codevow.generate import candidates
+    vals = [v for v, _ in candidates({"type": "string", "format": "date-time"})]
+    assert vals and all("T" in v and v[:4].isdigit() for v in vals)
+    assert "sample" in [v for v, _ in candidates({"type": "string", "format": "made-up-format"})]

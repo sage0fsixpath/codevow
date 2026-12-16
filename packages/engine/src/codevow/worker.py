@@ -10,6 +10,7 @@ Protocol (JSON lines on stdin/stdout, see ADR 0002):
 import importlib.metadata
 import importlib.util
 import json
+import re
 import socket
 import sys
 import time
@@ -28,6 +29,40 @@ def _deny_network():
     socket.getaddrinfo = blocked
 
 
+_TAG = re.compile(r"^(?:[A-Z][A-Za-z0-9_]*|.*[\[\]].*|function-.*)$")
+
+
+def pydantic_signature(exc):
+    """Stable signature for pydantic-style errors (`exc.errors()`), without input values.
+
+    When a value fails every branch of a union, pydantic reports errors for all branches. Keep only
+    the branch with the fewest errors (the one the data most likely meant), at every union level.
+    """
+    try:
+        errs = [(tuple(e["loc"]), str(e["type"])) for e in exc.errors()]
+    except Exception:
+        return None
+    while True:
+        groups = {}
+        for loc, _ in errs:
+            for i, part in enumerate(loc):
+                if isinstance(part, str) and _TAG.match(part):
+                    groups.setdefault(loc[:i], set()).add(part)
+        split = sorted((k for k, b in groups.items() if len(b) > 1), key=len)
+        if not split:
+            break
+        key = split[0]
+        count = {b: sum(1 for loc, _ in errs if loc[:len(key)] == key and loc[len(key):len(key) + 1] == (b,))
+                 for b in groups[key]}
+        best = min(count, key=lambda b: (count[b], b))
+        errs = [(loc, t) for loc, t in errs
+                if not (loc[:len(key)] == key and len(loc) > len(key) and loc[len(key)] in groups[key] and loc[len(key)] != best)]
+    parts = sorted({".".join(str(x) for x in loc if not (isinstance(x, str) and _TAG.match(x))) + ":" + t
+                    for loc, t in errs})
+    shown = parts[:6] + ([f"+{len(parts) - 6} more"] if len(parts) > 6 else [])
+    return f"{type(exc).__name__}[{';'.join(shown)}]"
+
+
 def _error(exc, adapter=None):
     tb = traceback.extract_tb(exc.__traceback__)
     signature = None
@@ -36,6 +71,12 @@ def _error(exc, adapter=None):
             signature = adapter.failure_signature(exc)
         except Exception:  # a broken signature hook must not hide the real failure
             signature = None
+    if not signature:  # pydantic (directly or wrapped by the SDK)
+        seen = exc
+        while seen is not None and not signature:
+            if callable(getattr(seen, "errors", None)):
+                signature = pydantic_signature(seen)
+            seen = seen.__cause__ or seen.__context__
     if not signature:
         where = tb[-1].name if tb else "?"
         signature = f"{type(exc).__module__}.{type(exc).__qualname__}@{where}"

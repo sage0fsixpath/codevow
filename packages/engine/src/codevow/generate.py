@@ -155,6 +155,8 @@ def _strings(s, path):
     lo, hi = s.get("minLength", 0), s.get("maxLength")
     cap = min(hi, LONG_STRING_CAP) if hi is not None else LONG_STRING_CAP
     vals = [(f"format={s['format']}", v) for v in FORMAT_PROBES.get(s.get("format"), [])]
+    if vals:  # known format: only well-formed values, even where the validator does not assert the format
+        return [(v, [f"{path}:{k}"]) for k, v in vals if lo <= len(v) <= (hi if hi is not None else 10**9)]
     vals += [("sample", "sample"[: max(cap, 1)] if cap >= 1 else "")]
     if lo == 0:
         vals.append(("empty", ""))

@@ -67,3 +67,11 @@ def test_oversized_file_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "MAX_FILE_BYTES", 10)
     with pytest.raises(ContractError, match="larger"):
         load_contract(spec(tmp_path, {"type": "string"}), OP)
+
+
+def test_bare_nullable_is_read_as_null_and_noted(tmp_path):
+    c = load_contract(spec(tmp_path, {"type": "object", "properties": {
+        "m": {"anyOf": [{"type": "string", "enum": ["auto"]}, {"nullable": True}]}}}, "3.0.3"), OP)
+    v = c.validator()
+    assert v.is_valid({"m": None}) and v.is_valid({"m": "auto"}) and not v.is_valid({"m": "anything"})
+    assert any("nullable" in n for n in c.notes)

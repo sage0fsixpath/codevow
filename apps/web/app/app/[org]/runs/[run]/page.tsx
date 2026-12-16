@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AIBlock, type AI, type Analysis, ContractChanges } from "@/components/analysis";
+import { AIBlock, type AI, type Analysis, ContractChanges, RootCauses } from "@/components/analysis";
 import { type Cell, Matrix } from "@/components/matrix";
 import { useRole } from "@/components/session";
 import { SharePanel } from "@/components/share";
@@ -91,6 +91,7 @@ export default function RunPage() {
             ) : <p className="text-sm">No findings under the tested conditions. This is not a guarantee of compatibility.</p>}
           </Panel>
 
+          {r.intelligence?.analysis?.root_causes?.length ? <Panel title="Root causes"><RootCauses analysis={r.intelligence.analysis} /></Panel> : null}
           {r.intelligence?.analysis ? <Panel title="What changed in the contract"><ContractChanges analysis={r.intelligence.analysis} /></Panel> : null}
           {r.intelligence?.ai ? <AIBlock ai={r.intelligence.ai} /> : null}
 

@@ -52,5 +52,12 @@ findings, 0 unexpected, about 6 seconds with cached environments.
 Each finding comes with a reduced response (for example `{"id": 1}`) and a regression test that
 was run and fails on the affected version only.
 
-Honest limits: these are libraries, not complete vendor SDKs. The next step is running Codevow on a
-real vendor SDK with its maintainers, which is what the conversations are for.
+Honest limits: these are libraries, not complete vendor SDKs.
+
+## A real vendor SDK: qdrant-client (see [case study](../case-studies/qdrant.md))
+Three released qdrant-client versions against server spec v1.12 -> v1.20, the real client over a mock
+transport. Verified by hand: clients 1.12 and 1.16 fail on a `memory` field the 1.20 spec allows
+(outside Qdrant's documented one-minor-version window, so expected); and 1.20.1 rejects unknown fields
+inside nested objects such as `quantization_config`, a forward-compatibility risk inside that window.
+Useful as a concrete, honest example in conversations with SDK maintainers; it is not a report of a
+Qdrant incident.

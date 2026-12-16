@@ -9,3 +9,4 @@ dist/
 codevow-dev.db
 .claude/launch.json
 .env
+examples/case-studies/qdrant/specs/

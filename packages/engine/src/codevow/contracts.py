@@ -40,6 +40,7 @@ class Contract:
     sha256: str
     schema: dict  # dereferenced JSON Schema 2020-12 for the selected response
     unsupported: list[str] = field(default_factory=list)  # "<json path>: <keyword>"
+    notes: list[str] = field(default_factory=list)  # interpretation choices made while reading the spec
 
     def validator(self) -> Draft202012Validator:
         return Draft202012Validator(self.schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
@@ -84,7 +85,10 @@ def load_contract(path: str | Path, operation: dict | None = None) -> Contract:
         Draft202012Validator.check_schema(schema)
     except Exception as e:  # jsonschema.SchemaError
         raise ContractError(f"{path}: invalid schema after normalization: {e}") from None
-    return Contract(str(path), kind, digest, schema, sorted(set(resolver.unsupported)))
+    notes = sorted(set(resolver.notes))
+    if len(notes) > 20:
+        notes = notes[:20] + [f"... and {len(notes) - 20} more"]
+    return Contract(str(path), kind, digest, schema, sorted(set(resolver.unsupported)), notes)
 
 
 def _response_schema(doc: dict, op: dict) -> dict:
@@ -107,6 +111,7 @@ class _Resolver:
         self.doc, self.nullable_30 = doc, nullable_30
         self.nodes = 0
         self.unsupported: list[str] = []
+        self.notes: list[str] = []
 
     def pointer(self, ref: str):
         if not isinstance(ref, str) or not ref.startswith("#"):
@@ -153,6 +158,11 @@ class _Resolver:
             if k == "format" and v not in Draft202012Validator.FORMAT_CHECKER.checkers:
                 self.unsupported.append(f"{where}: format {v!r} (not asserted by validator)")
         if self.nullable_30:
+            if out.get("nullable") is True and not (set(out) - ANNOTATIONS - {"nullable"}):
+                # `{nullable: true}` alone (a common generator idiom for Option<T>) is meant as null.
+                # Read literally, OpenAPI 3.0.3 would allow any value there.
+                self.notes.append(f"{where}: 'nullable: true' without a type read as null")
+                out = {k: v for k, v in out.items() if k != "nullable"} | {"type": "null"}
             out = _normalize_30(out)
         return out
 

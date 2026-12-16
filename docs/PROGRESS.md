@@ -131,6 +131,15 @@ Not done in Phase 6:
 - Adapter drafting assistance; historical regression prediction; risk-guided generation experiments.
 - AI inside the web app (explanations are produced on the runner, then uploaded with the results).
 
+## Milestone: real SDK case study, qdrant-client (2026-12-16)
+
+Done: `examples/case-studies/qdrant` (spec fetch pinned by commit and sha256, adapter driving the real
+client over httpx MockTransport) and `docs/case-studies/qdrant.md`. Findings verified by hand.
+Engine fixes it forced: union-aware default pydantic signature, root-cause table (report, Markdown,
+CLI, web), `execution.max_reductions` (20.5 min -> 2 min), well-formed values for known formats,
+OpenAPI 3.0 bare-`nullable` read as null with notes in results and report.
+Not in CI: needs grpcio/numpy environments and network for the specs.
+
 ## Milestone: Phase 7.2, OIDC single sign-on (2026-12-16)
 
 Done:

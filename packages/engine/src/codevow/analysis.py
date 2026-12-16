@@ -183,6 +183,27 @@ def groups(findings: list[dict]) -> list[dict]:
     return out
 
 
+def root_causes(findings: list[dict]) -> list[dict]:
+    """One row per failure component across all findings and SDK versions, widest first.
+
+    A finding's signature can combine several causes; this shows each cause once, with the versions it
+    affects. Adapter-defined signatures that are not `Type[a;b]` count as one cause each.
+    """
+    rows: dict[str, dict] = {}
+    for f in findings:
+        if f["classification"] not in ("confirmed_regression", "existing_baseline_failure", "flaky"):
+            continue
+        for c in components(f["signature"]):
+            if c.startswith("+") and c.endswith("more"):
+                continue
+            r = rows.setdefault(c, {"cause": c, "versions": {}, "findings": [], "classifications": set()})
+            r["versions"][f["sdk_version"]] = r["versions"].get(f["sdk_version"], 0) + len(f["case_ids"])
+            r["findings"].append(f["id"])
+            r["classifications"].add(f["classification"])
+    out = [{**r, "classifications": sorted(r["classifications"])} for r in rows.values()]
+    return sorted(out, key=lambda r: (-sum(r["versions"].values()), r["cause"]))
+
+
 SEVERITY_WEIGHT = {"high": 3, "medium": 2, "low": 1, "info": 0.5}
 PRIORITY_FORMULA = "severity_weight x (1 + log10(affected_cases)) x (1.5 if reproducible else 1) x (0.5 if combined else 1)"
 
@@ -219,6 +240,7 @@ def analyze(contracts: dict, cases, findings: list[dict], case_bodies: dict) -> 
             if ch["risk"] == SAFE:
                 ch["contradicted_by_execution"] = True
     return {
+        "root_causes": root_causes(findings),
         "contract_changes": changes,
         "unexercised_risky_changes": [c for c in changes if c["exercised"] is False],
         "triggers": trig,

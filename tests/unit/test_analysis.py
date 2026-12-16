@@ -87,3 +87,14 @@ def test_execution_contradicts_safe_rating():
     [ch] = a["contract_changes"]
     assert ch["kind"] == "property_added" and ch["risk"] == "usually_safe"
     assert ch["contradicted_by_execution"] is True and ch["failing_findings"] == ["CV-1"]
+
+
+def test_root_causes_merge_components_across_findings_and_versions():
+    from codevow.analysis import root_causes
+    f = lambda i, v, sig, n: {"id": i, "sdk_version": v, "classification": "confirmed_regression",  # noqa: E731
+                             "signature": sig, "case_ids": ["c"] * n}
+    rows = root_causes([f("A", "1", "E[x:missing;y:enum]", 3), f("B", "1", "E[x:missing]", 2), f("C", "2", "E[x:missing]", 4),
+                        f("D", "1", "E[a;+3 more]", 1)])
+    assert rows[0] == {"cause": "x:missing", "versions": {"1": 5, "2": 4}, "findings": ["A", "B", "C"],
+                       "classifications": ["confirmed_regression"]}
+    assert [r["cause"] for r in rows] == ["x:missing", "y:enum", "a"]  # "+N more" is not a cause
